@@ -1,0 +1,10 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>futsal-scores</title></head>
+<body style="font-family:system-ui,sans-serif;max-width:40rem;margin:2rem auto;padding:0 1rem;line-height:1.5">
+<h1>futsal-scores</h1>
+<p>Scores, calendriers et classements publics du futsal francophone belge, relevés automatiquement deux fois par jour (8h00 et 23h30) sur <a href="https://www.lffs.eu/">lffs.eu</a>.</p>
+<p>Projet <strong>indépendant, non affilié à la LFFS</strong>. Vérifiez toute information importante sur le site officiel.</p>
+<p>Données : <a href="donnees.json">donnees.json</a> — <span id="u"></span></p>
+<script>fetch('donnees.json').then(r=>r.json()).then(d=>{document.getElementById('u').textContent='mis à jour le '+new Date(d.updatedAt).toLocaleString('fr-BE',{timeZone:'Europe/Brussels'})}).catch(()=>{})</script>
+</body></html>

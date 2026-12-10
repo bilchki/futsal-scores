@@ -1,0 +1,85 @@
+name: Mise à jour des scores
+
+on:
+  schedule:
+    # 8h00 et 23h30 heure de Bruxelles. GitHub ne connaît que l'heure UTC :
+    # chaque horaire est programmé deux fois (hiver / été) et le job ne garde que le bon.
+    - cron: '0 7 * * *'    # 8h00 en hiver (UTC+1)
+    - cron: '0 6 * * *'    # 8h00 en été (UTC+2)
+    - cron: '30 22 * * *'  # 23h30 en hiver
+    - cron: '30 21 * * *'  # 23h30 en été
+  workflow_dispatch:
+    inputs:
+      full:
+        description: 'Relire aussi le calendrier complet de chaque série'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: Bon horaire pour l'heure de Bruxelles ?
+        id: gate
+        run: |
+          offset=$(TZ=Europe/Brussels date +%z)   # +0100 hiver, +0200 été
+          s="${{ github.event.schedule }}"
+          go=true
+          case "$s" in
+            "0 7 * * *"|"30 22 * * *") [ "$offset" = "+0100" ] || go=false ;;
+            "0 6 * * *"|"30 21 * * *") [ "$offset" = "+0200" ] || go=false ;;
+          esac
+          echo "go=$go" >> "$GITHUB_OUTPUT"
+          echo "Déclencheur: ${s:-manuel} — décalage Bruxelles $offset — lancer: $go"
+
+      - uses: actions/checkout@v4
+        if: steps.gate.outputs.go == 'true'
+
+      - uses: actions/setup-node@v4
+        if: steps.gate.outputs.go == 'true'
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Installation
+        if: steps.gate.outputs.go == 'true'
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Tests
+        if: steps.gate.outputs.go == 'true'
+        run: npm test
+
+      - name: Relevé des scores et classements
+        if: steps.gate.outputs.go == 'true'
+        env:
+          FULL: ${{ inputs.full && '1' || '' }}
+          PREVIOUS_URL: https://bilchki.github.io/futsal-scores/donnees.json
+          OUT: public/donnees.json
+        run: |
+          npm run update
+          cp site/index.html public/index.html
+
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.gate.outputs.go == 'true'
+        with:
+          path: public
+
+      - name: Publication
+        id: deploy
+        if: steps.gate.outputs.go == 'true'
+        uses: actions/deploy-pages@v4

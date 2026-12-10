@@ -1,0 +1,27 @@
+# futsal-scores
+
+Robot qui relève **deux fois par jour (8h00 et 23h30, heure de Bruxelles)** les scores, calendriers et classements **publics** du futsal francophone belge sur [lffs.eu](https://www.lffs.eu/), et les publie dans un fichier JSON pour une application mobile.
+
+**Projet indépendant, non affilié à la LFFS.**
+
+## Comment il lit le site
+- Il ouvre les pages publiques « Compétitions » (5 provinces + interprovinciale) **comme un visiteur**, dans un vrai navigateur, et choisit chaque série dans le menu de la page.
+- Il n'envoie **aucune requête directe** aux serveurs de données et ne contourne aucune protection.
+- Il attend **au moins 10 secondes** entre deux actions (délai demandé par le `robots.txt` de lffs.eu).
+- Le calendrier complet n'est relu que le lundi matin ; les autres passages ne lisent que les classements et les matchs récents.
+
+## Données personnelles
+Ne sont **jamais** repris : noms des arbitres, contacts des clubs (e-mails, téléphones), codes d'encodage des matchs, frais, logos. Chaque objet est reconstruit champ par champ (`src/sanitize.mjs`) et une vérification bloque la publication si un champ interdit apparaît.
+
+## Sûreté
+Si une page est en panne ou renvoie trop peu de données, la version précédente est conservée.
+
+## Données publiées
+https://bilchki.github.io/futsal-scores/donnees.json
+
+## Développement
+```
+npm install
+npm test
+BROWSER_CHANNEL=msedge ONLY=bbw LIMIT=3 OUT=tmp/test.json npm run update
+```

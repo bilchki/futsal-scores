@@ -1,0 +1,88 @@
+/**
+ * Fusionne ce que le robot vient de lire avec la version publiée précédente.
+ * Règle d'or : en cas de doute (page en panne, réponse vide), on GARDE l'ancienne donnée.
+ */
+import { cleanGame, cleanRanking, cleanSerie, findForbidden } from './sanitize.mjs';
+
+export const PROVINCES = [
+  { id: 'bbw', name: 'Bruxelles - Brabant wallon', path: '/competitions-bruxelles-brabant-wallon/' },
+  { id: 'hainaut', name: 'Hainaut', path: '/competitions-hainaut/' },
+  { id: 'liege', name: 'Liège', path: '/competitions-liege/' },
+  { id: 'luxembourg', name: 'Luxembourg', path: '/competitions-luxembourg/' },
+  { id: 'namur', name: 'Namur', path: '/competitions-namur/' },
+  { id: 'ip', name: 'Interprovinciale', path: '/championnat-interprovincial-25-26/' },
+];
+
+const byDateTime = (a, b) => `${a.date ?? '9999'} ${a.time ?? ''}`.localeCompare(`${b.date ?? '9999'} ${b.time ?? ''}`);
+
+/**
+ * @param previous données publiées précédemment (ou null)
+ * @param captured { [provinceId]: { ok, series: raw[], weekGames: raw[], rankings: {serieId: raw[]}, fullGames: {serieId: raw[]} } }
+ * @param now date ISO de la mise à jour
+ */
+export function merge(previous, captured, now) {
+  const report = [];
+  const prevProv = new Map((previous?.provinces ?? []).map((p) => [p.id, p]));
+  const provinces = [];
+
+  for (const def of PROVINCES) {
+    const cap = captured[def.id];
+    const old = prevProv.get(def.id);
+    if (!cap || !cap.ok || !Array.isArray(cap.series) || cap.series.length === 0) {
+      if (old) provinces.push(old);
+      report.push(`${def.id}: lecture impossible, version précédente conservée${old ? '' : ' (aucune)'}`);
+      continue;
+    }
+    const oldSeries = new Map((old?.series ?? []).map((s) => [s.id, s]));
+    const series = cap.series.map(cleanSerie).filter((s) => s.id).map((s) => {
+      const o = oldSeries.get(s.id);
+      // Calendrier : complet s'il vient d'être lu, sinon l'ancien, puis mise à jour par les matchs de la semaine.
+      const games = new Map();
+      const full = cap.fullGames?.[s.id];
+      const base = Array.isArray(full) && full.length > 0 ? full.map(cleanGame) : (o?.games ?? []);
+      for (const g of base) if (g.id) games.set(g.id, g);
+      for (const raw of cap.weekGames ?? []) {
+        if (Number(raw.serie_id) !== s.id) continue;
+        const g = cleanGame(raw);
+        if (g.id) games.set(g.id, g);
+      }
+      const rk = cap.rankings?.[s.id];
+      const hasNewRanking = Array.isArray(rk) && rk.length > 0;
+      return {
+        ...s,
+        ranking: hasNewRanking ? rk.map(cleanRanking).sort((a, b) => (a.position ?? 99) - (b.position ?? 99)) : (o?.ranking ?? []),
+        rankingUpdatedAt: hasNewRanking ? now : (o?.rankingUpdatedAt ?? null),
+        calendarUpdatedAt: Array.isArray(full) && full.length > 0 ? now : (o?.calendarUpdatedAt ?? null),
+        games: [...games.values()].sort(byDateTime),
+      };
+    });
+    const nGames = series.reduce((n, s) => n + s.games.length, 0);
+    const nRank = series.filter((s) => s.ranking.length > 0).length;
+    report.push(`${def.id}: ${series.length} séries, ${nGames} matchs, ${nRank} classements`);
+    provinces.push({ id: def.id, name: def.name, updatedAt: now, series });
+  }
+
+  const data = {
+    version: 1,
+    updatedAt: now,
+    season: '2026-2027',
+    source: { label: 'Données publiques de lffs.eu', url: 'https://www.lffs.eu/' },
+    notice: 'Application indépendante, non affiliée à la LFFS. Vérifiez les informations importantes sur lffs.eu.',
+    provinces,
+  };
+  return { data, report };
+}
+
+/** Vérifications avant publication. Renvoie la liste des problèmes (vide = OK). */
+export function validate(data, previous) {
+  const problems = [];
+  const forbidden = findForbidden(data);
+  if (forbidden.length) problems.push(`champs interdits présents : ${forbidden.slice(0, 5).join(', ')}`);
+  if (!Array.isArray(data.provinces) || data.provinces.length === 0) problems.push('aucune province');
+  const count = (d) => (d?.provinces ?? []).reduce((n, p) => n + p.series.reduce((m, s) => m + s.games.length, 0), 0);
+  const now = count(data);
+  const before = count(previous);
+  if (now === 0) problems.push('aucun match');
+  if (before > 0 && now < before * 0.5) problems.push(`trop de matchs perdus (${before} → ${now})`);
+  return problems;
+}

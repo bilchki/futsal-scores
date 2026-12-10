@@ -1,0 +1,17 @@
+{
+  "name": "futsal-scores",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Robot qui relève deux fois par jour les scores et classements publics du futsal francophone belge.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test \"test/*.test.mjs\"",
+    "update": "node src/run.mjs"
+  },
+  "dependencies": {
+    "playwright": "1.66.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
