@@ -19,6 +19,11 @@ Si une page est en panne ou renvoie trop peu de données, la version précédent
 ## Données publiées
 https://bilchki.github.io/futsal-scores/donnees.json
 
+## Agendas des équipes
+À chaque relevé, un agenda par équipe est publié : `https://bilchki.github.io/futsal-scores/agenda/<identifiant>.ics`.
+On s'y abonne depuis l'agenda du téléphone (lien `webcal://`) ; les matchs (date, heure, salle, résultat, report) se mettent à jour tout seuls.
+Pour republier les données et les agendas sans relire le site : lancer le workflow avec l'option « rebuild_only ».
+
 ## Développement
 ```
 npm install

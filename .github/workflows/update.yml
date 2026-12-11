@@ -16,6 +16,10 @@ on:
         description: 'Relire aussi le calendrier complet de chaque série'
         type: boolean
         default: false
+      rebuild_only:
+        description: 'Ne pas relire le site : republier les données actuelles (et régénérer les agendas)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -75,6 +79,7 @@ jobs:
         if: steps.gate.outputs.go == 'true'
         env:
           FULL: ${{ inputs.full && '1' || '' }}
+          REBUILD_ONLY: ${{ inputs.rebuild_only && '1' || '' }}
           PREVIOUS_URL: https://bilchki.github.io/futsal-scores/donnees.json
           OUT: public/donnees.json
         run: |

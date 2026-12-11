@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { scrapeAll } from './scrape.mjs';
 import { FORMAT_VERSION, merge, validate } from './merge.mjs';
+import { buildCalendars } from './agenda.mjs';
 
 const OUT = process.env.OUT ?? 'public/donnees.json';
 
@@ -34,6 +35,15 @@ async function loadPrevious() {
 
 const { weekday, hour } = brusselsNow();
 const previous = await loadPrevious();
+
+// REBUILD_ONLY=1 : republie les données actuelles sans relire le site (ex. nouveaux agendas).
+if (process.env.REBUILD_ONLY === '1') {
+  if (previous?.version !== FORMAT_VERSION) throw new Error('REBUILD_ONLY : aucune donnée publiée au bon format');
+  fs.mkdirSync(path.dirname(OUT), { recursive: true });
+  fs.writeFileSync(OUT, JSON.stringify(previous));
+  writeCalendars(previous);
+  process.exit(0);
+}
 const firstRun = previous?.version !== FORMAT_VERSION;
 const full = process.env.FULL === '1' || firstRun || (weekday === 'Mon' && hour < 12);
 const only = process.env.ONLY ? process.env.ONLY.split(',') : null;
@@ -53,4 +63,19 @@ if (problems.length) {
 } else {
   fs.writeFileSync(OUT, JSON.stringify(data));
   console.log(`Écrit : ${OUT} (${(fs.statSync(OUT).size / 1024).toFixed(0)} Ko)`);
+  writeCalendars(data);
+}
+
+/** Un agenda .ics par équipe, à côté de donnees.json (dossier agenda/). */
+function writeCalendars(d) {
+  const dir = path.join(path.dirname(OUT), 'agenda');
+  fs.rmSync(dir, { recursive: true, force: true });
+  fs.mkdirSync(dir, { recursive: true });
+  let bytes = 0;
+  const files = buildCalendars(d);
+  for (const [name, content] of files) {
+    fs.writeFileSync(path.join(dir, name), content);
+    bytes += Buffer.byteLength(content);
+  }
+  console.log(`Agendas : ${files.size} équipes (${(bytes / 1e6).toFixed(1)} Mo)`);
 }
