@@ -112,7 +112,13 @@ async function scrapeProvince(browser, def, { full, limit }) {
         const rk = await w.wait((x) => x.path === 'ranking/byMyLeague' && String(x.params.serie_id) === String(s.id), 20_000, t0);
         if (rk?.body?.elements?.length) out.rankings[s.id] = rk.body.elements;
         let nFull = '-';
-        if (full) {
+        // Séries sans classement (coupes, certaines séries de jeunes) : la page charge
+        // directement tout le calendrier dès la sélection, sans onglet à cliquer.
+        const direct = await w.wait((x) => x.path === 'game/byMyLeague' && String(x.params.serie_id) === String(s.id) && !x.params.start_date, rk?.body?.elements?.length ? 1_500 : 8_000, t0);
+        if (direct?.body?.elements?.length) {
+          out.fullGames[s.id] = direct.body.elements;
+          nFull = `${direct.body.elements.length} (direct)`;
+        } else if (full) {
           await polite();
           const t1 = Date.now();
           await root.getByText('Calendrier complet', { exact: true }).first().click();
