@@ -30,3 +30,9 @@ npm install
 npm test
 BROWSER_CHANNEL=msedge ONLY=bbw LIMIT=3 OUT=tmp/test.json npm run update
 ```
+
+## Positions des salles (carte de l'app)
+
+`data/salles-geo.json` donne la position de chaque salle, recopiée dans `donnees.json` (`venues.<code>.geo` = `[latitude, longitude, précision]`, précision `a` adresse, `s` salle trouvée par son nom, `c` centre de la commune).
+Il est rempli à la main, une fois, avec `node src/geocode.mjs` (seulement les salles qui manquent), grâce à Nominatim d'OpenStreetMap : une requête par seconde au plus, résultats gardés en cache. Le relevé lui-même n'interroge jamais OpenStreetMap.
+Positions © les contributeurs d'OpenStreetMap, licence ODbL. Adresses officielles : `data/salles-adresses.json` (liste des salles LFFS 2025-2026).

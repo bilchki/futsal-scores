@@ -1,0 +1,814 @@
+{
+ "3TIL": {
+  "name": "Complexe sportif des 3 Tilleuls",
+  "street": "Avenue Léopold Wiener",
+  "number": "60",
+  "postalCode": "1170",
+  "locality": "WATERMAEL-BOITSFORT"
+ },
+ "ACJI": {
+  "name": "Athénée Charles Janssens",
+  "street": "Chaussée de Wavre, 152",
+  "number": "",
+  "postalCode": "1050",
+  "locality": "IXELLES"
+ },
+ "AMAL": {
+  "name": "Salle Amal Amjahid",
+  "street": "Quai des Charbonnages",
+  "number": "86",
+  "postalCode": "1080",
+  "locality": "MOLENBEEK"
+ },
+ "ANTR": {
+  "name": "Ecole des Trèfles",
+  "street": "Rue Delwart",
+  "number": "38",
+  "postalCode": "1070",
+  "locality": "ANDERLECHT"
+ },
+ "ARJE": {
+  "name": "Athénée Royal",
+  "street": "Avenue Odon Warland",
+  "number": "32",
+  "postalCode": "1090",
+  "locality": "JETTE"
+ },
+ "ASSE": {
+  "name": "Sporthal Pivo",
+  "street": "Poverstraat",
+  "number": "75",
+  "postalCode": "1731",
+  "locality": "ASSE"
+ },
+ "AUBE": {
+  "name": "Salle omnisports «L’Aubier»",
+  "street": "Rue des Deux Maisons",
+  "number": "31",
+  "postalCode": "1140",
+  "locality": "EVERE"
+ },
+ "BAYU": {
+  "name": "Salle Léa Bayukala",
+  "street": "Drève Olympique",
+  "number": "60",
+  "postalCode": "1070",
+  "locality": "ANDERLECHT"
+ },
+ "BEER": {
+  "name": "Sporthal Kerkeveld",
+  "street": "Schoolstraat",
+  "number": "46",
+  "postalCode": "1650",
+  "locality": "BEERSEL"
+ },
+ "BEMP": {
+  "name": "Complexe Sportif du Bempt",
+  "street": "Bd 2ème Armée Britannique",
+  "number": "1",
+  "postalCode": "1190",
+  "locality": "FORESR"
+ },
+ "BEUD": {
+  "name": "Complexe Sportif Baudin",
+  "street": "Rue Charles Baudin",
+  "number": "24a",
+  "postalCode": "1080",
+  "locality": "FORESR"
+ },
+ "BLO1": {
+  "name": "Centre sportif du Blocry",
+  "street": "Place des Sports",
+  "number": "1",
+  "postalCode": "1348",
+  "locality": "OTTIGNIES"
+ },
+ "BLO2": {
+  "name": "Centre sportif du Blocry",
+  "street": "Place des Sports",
+  "number": "1",
+  "postalCode": "1348",
+  "locality": "OTTIGNIES"
+ },
+ "BOLI": {
+  "name": "Complexe Sportif Cyntha Bolingo",
+  "street": "Rue Terre-Neuve",
+  "number": "83",
+  "postalCode": "1000",
+  "locality": "BRUXELLES"
+ },
+ "BRLC": {
+  "name": "Hall «Le champ de la Lune»",
+  "street": "Rue d’Horrues",
+  "number": "53",
+  "postalCode": "7090",
+  "locality": "BRAINE-LE-COMTE"
+ },
+ "BSAG": {
+  "name": "Complexe sportif",
+  "street": "Rue des Chalets",
+  "number": "1/11",
+  "postalCode": "1082",
+  "locality": "BERCHEM-STE-AGATHE"
+ },
+ "CERI": {
+  "name": "Complexe sportif du CERIA",
+  "street": "Av. E. Gryson - Drève CERIA",
+  "number": "1",
+  "postalCode": "1070",
+  "locality": "ANDERLECHT"
+ },
+ "CHAU": {
+  "name": "Complexe sportif A. Docquier",
+  "street": "Avenue du Ronvau",
+  "number": "8",
+  "postalCode": "1325",
+  "locality": "CHAUMONT"
+ },
+ "CLBE": {
+  "name": "Centre de loisirs Berchem -S-A",
+  "street": "Avenue de la Basilique",
+  "number": "14",
+  "postalCode": "1082",
+  "locality": "BERCHEM-STE-AGATHE"
+ },
+ "COMK": {
+  "name": "Sporthal Comenius",
+  "street": "Rue des Braves",
+  "number": "20",
+  "postalCode": "1081",
+  "locality": "KOEKELBERG"
+ },
+ "CROS": {
+  "name": "Salle dite \"Cros\"",
+  "street": "Avenue Louis Bertrand",
+  "number": "132",
+  "postalCode": "1030",
+  "locality": "SCHAERBEEK"
+ },
+ "CSPU": {
+  "name": "Collège Saint-Pierre",
+  "street": "Avenue Coghen",
+  "number": "213",
+  "postalCode": "1180",
+  "locality": "UCCLE"
+ },
+ "DILB": {
+  "name": "Sporthall Odisee",
+  "street": "Stationsstraat",
+  "number": "301",
+  "postalCode": "1700",
+  "locality": "DILBEEK"
+ },
+ "DOBO": {
+  "name": "Institut Don Bosco",
+  "street": "Rue Konkel",
+  "number": "208",
+  "postalCode": "1200",
+  "locality": "WOLUWE-ST-LAMBERT"
+ },
+ "DBDB": {
+  "name": "Sporthal Don Bosco",
+  "street": "Bosstraat",
+  "number": "74",
+  "postalCode": "1702",
+  "locality": "DILBEEK"
+ },
+ "DRIE": {
+  "name": "Sportschuur Wolvertem",
+  "street": "Populierenstraat",
+  "number": "20",
+  "postalCode": "1861",
+  "locality": "WOLVERTEM"
+ },
+ "DROG": {
+  "name": "Sporthal",
+  "street": "Chaussée de Drogenbos",
+  "number": "250",
+  "postalCode": "1620",
+  "locality": "DROGENBOS"
+ },
+ "ERAS": {
+  "name": "Hall Sportif ULB – Erasme",
+  "street": "Route de Lennik",
+  "number": "808",
+  "postalCode": "1070",
+  "locality": "ANDERLECHT"
+ },
+ "ETTE": {
+  "name": "Centre omnisports",
+  "street": "Rue des Champs",
+  "number": "71",
+  "postalCode": "1040",
+  "locality": "ETTERBEEK"
+ },
+ "EVER": {
+  "name": "Salle F. Guillaume",
+  "street": "Av. Anciens Combattants",
+  "number": "300",
+  "postalCode": "1140",
+  "locality": "EVERE"
+ },
+ "FLEN": {
+  "name": "Athénée Toverfluit",
+  "street": "Rue de la Flute Enchantée",
+  "number": "19",
+  "postalCode": "1080",
+  "locality": "MOLENBEEK"
+ },
+ "FOPR": {
+  "name": "Salle Primeurs",
+  "street": "Rue des Primeurs",
+  "number": "5",
+  "postalCode": "1190",
+  "locality": "FOREST"
+ },
+ "FOVV": {
+  "name": "Hall Van Volxem",
+  "street": "Avenue Van Volxem",
+  "number": "391",
+  "postalCode": "1190",
+  "locality": "FOREST"
+ },
+ "GANS": {
+  "name": "Salle omnisports",
+  "street": "Rue Vanderveken",
+  "number": "114",
+  "postalCode": "1083",
+  "locality": "GANSHOREN"
+ },
+ "GENA": {
+  "name": "Complexe sportif",
+  "street": "Rue Couture Mathy",
+  "number": "5",
+  "postalCode": "1470",
+  "locality": "GENAPPE"
+ },
+ "GRBG": {
+  "name": "Sporthal Ten Gaerde",
+  "street": "Mertensstraat",
+  "number": "27",
+  "postalCode": "1702",
+  "locality": "GROOT-BIJGAARDEN"
+ },
+ "GREZ": {
+  "name": "Salle omnisports",
+  "street": "Chaussée de Wavre",
+  "number": "99",
+  "postalCode": "1390",
+  "locality": "GREZ-DOICEAU"
+ },
+ "GRIM": {
+  "name": "Sporthal Verbrande Brug",
+  "street": "Vaartstraat",
+  "number": "198",
+  "postalCode": "1850",
+  "locality": "GRIMBERGEN"
+ },
+ "HADB": {
+  "name": "Sporthal Don Bosco",
+  "street": "Lenniksesteenweg",
+  "number": "2",
+  "postalCode": "1500",
+  "locality": "HALLA"
+ },
+ "HARE": {
+  "name": "Salle omnisports",
+  "street": "Rue du Hall des Sports",
+  "number": "15",
+  "postalCode": "1130",
+  "locality": "HAREN"
+ },
+ "HAZE": {
+  "name": "Sporthal Hazeweide",
+  "street": "Tulpenstraat",
+  "number": "",
+  "postalCode": "1800",
+  "locality": "VILVOORDE"
+ },
+ "HELE": {
+  "name": "Complexe Sportif",
+  "street": "Rue Le Brouc",
+  "number": "2",
+  "postalCode": "1357",
+  "locality": "HELECINE"
+ },
+ "HEYM": {
+  "name": "Salle omnisports Heyvaert",
+  "street": "Quai de l'Industrie",
+  "number": "31",
+  "postalCode": "1080",
+  "locality": "MOLENBEEK"
+ },
+ "HIEL": {
+  "name": "Salle Emanuel Hiel",
+  "street": "Allée des Freesias",
+  "number": "7",
+  "postalCode": "1030",
+  "locality": "SCHAERBEEK"
+ },
+ "HOEI": {
+  "name": "V.Z.W. Sportcentrum",
+  "street": "Koldamstraat",
+  "number": "9A",
+  "postalCode": "1560",
+  "locality": "HOEILAART"
+ },
+ "ITTR": {
+  "name": "RCA Ittre",
+  "street": "Rue de Samme",
+  "number": "20",
+  "postalCode": "1460",
+  "locality": "ITTRE / VIRGINAL"
+ },
+ "IXEL": {
+  "name": "Stade Albert Demuyter",
+  "street": "Rue Volta",
+  "number": "18",
+  "postalCode": "1050",
+  "locality": "IXELLES"
+ },
+ "JDSP": {
+  "name": "Complexe Sportif",
+  "street": "Plaine de la Gadole",
+  "number": "",
+  "postalCode": "1370",
+  "locality": "JODOIGNE"
+ },
+ "JEAZ": {
+  "name": "Salle Healthcity",
+  "street": "Avenue du Laerbeek",
+  "number": "125",
+  "postalCode": "1090",
+  "locality": "JETTE"
+ },
+ "JETT": {
+  "name": "Salle omnisports",
+  "street": "Av. du Comte de Jette",
+  "number": "3",
+  "postalCode": "1090",
+  "locality": "JETTE"
+ },
+ "JODO": {
+  "name": "Hall Baudouin 1er",
+  "street": "Chaussée de Tirlemont",
+  "number": "",
+  "postalCode": "1370",
+  "locality": "JODOIGNE"
+ },
+ "KOEK": {
+  "name": "Centre sportif Victoria",
+  "street": "Rue Léon Autrique",
+  "number": "4",
+  "postalCode": "1081",
+  "locality": "KOEKELBERG"
+ },
+ "KRAA": {
+  "name": "Sporthal",
+  "street": "Rue du Patronage",
+  "number": "10",
+  "postalCode": "1950",
+  "locality": "KRAAINEM"
+ },
+ "KVUB": {
+  "name": "Sportzaal K.V.U.B.",
+  "street": "Rue Félix Vande Sande",
+  "number": "15",
+  "postalCode": "1081",
+  "locality": "KOEKELBERG"
+ },
+ "LAEK": {
+  "name": "Salle Omnisport",
+  "street": "Rue Champ de l’Eglise",
+  "number": "73/89",
+  "postalCode": "1020",
+  "locality": "LAEKEN"
+ },
+ "LAHU": {
+  "name": "Centre sportif Solvay",
+  "street": "Rue Général de Gaulle",
+  "number": "53",
+  "postalCode": "1310",
+  "locality": "LA HULPE"
+ },
+ "LASN": {
+  "name": "Centre sportif",
+  "street": "Route d'Ohain",
+  "number": "9A",
+  "postalCode": "1338",
+  "locality": "LASNE"
+ },
+ "LEMB": {
+  "name": "Sportzaal Paul Bricaut",
+  "street": "Mimosastraat",
+  "number": "30",
+  "postalCode": "1502",
+  "locality": "LEMBEEK"
+ },
+ "LIMA": {
+  "name": "Centre sportif",
+  "street": "Rue Charles Jaumotte",
+  "number": "156",
+  "postalCode": "1300",
+  "locality": "LIMAL"
+ },
+ "MEIS": {
+  "name": "Centrum Vandenberghe",
+  "street": "Brusselsesteenweg",
+  "number": "65A",
+  "postalCode": "1860",
+  "locality": "MEISE"
+ },
+ "MIDI": {
+  "name": "Palais du Midi",
+  "street": "Rue Van Der Weyden",
+  "number": "3",
+  "postalCode": "1000",
+  "locality": "BRUXELLES"
+ },
+ "MOLE": {
+  "name": "Complexe Sportif du Sippelberg",
+  "street": "Avenue Mahatma Gandhi",
+  "number": "5",
+  "postalCode": "1080",
+  "locality": "MOLENBEEK"
+ },
+ "MOOR": {
+  "name": "Sporthal De Steenberg",
+  "street": "Spechtenlaan",
+  "number": "8",
+  "postalCode": "3080",
+  "locality": "TERVUREN"
+ },
+ "MSGU": {
+  "name": "Centre Sportif Jean Moisse",
+  "street": "Rue des Hayeffes",
+  "number": "27A",
+  "postalCode": "1435",
+  "locality": "MONT-ST-GUIBERT"
+ },
+ "NEER": {
+  "name": "Salle omnisports de Neerstalle",
+  "street": "Rue Zwartebeek",
+  "number": "23",
+  "postalCode": "1180",
+  "locality": "UCCLE"
+ },
+ "NIVD": {
+  "name": "Salle du Parc de la Dodaine",
+  "street": "Avenue Jules Mathieu",
+  "number": "23",
+  "postalCode": "1400",
+  "locality": "NIVELLES"
+ },
+ "NIVH": {
+  "name": "Salle Heures Claires",
+  "street": "Rue des Heures Claires",
+  "number": "23",
+  "postalCode": "1400",
+  "locality": "NIVELLES"
+ },
+ "NSTG": {
+  "name": "Salle de Sainte-Gertrude",
+  "street": "Faubourg de Mons",
+  "number": "1",
+  "postalCode": "1400",
+  "locality": "NIVELLES"
+ },
+ "OOST": {
+  "name": "Salle omnisports Van Oost",
+  "street": "Rue Van Oost",
+  "number": "52",
+  "postalCode": "1030",
+  "locality": "SCHAERBEEK"
+ },
+ "OTTI": {
+  "name": "Salle de la Plaine des Coquerées",
+  "street": "Rue des Coquerées",
+  "number": "50",
+  "postalCode": "1341",
+  "locality": "OTTIGNIES"
+ },
+ "POLN": {
+  "name": "Centre Pôle Nord",
+  "street": "Chaussée d’Anvers",
+  "number": "208",
+  "postalCode": "1000",
+  "locality": "BRUXELLES"
+ },
+ "PPSF": {
+  "name": "Petit Palais des Sports",
+  "street": "Rue Roosendael",
+  "number": "2",
+  "postalCode": "1190",
+  "locality": "FOREST"
+ },
+ "RAMI": {
+  "name": "Salle omnisports",
+  "street": "Rue des Déportés",
+  "number": "48A",
+  "postalCode": "1367",
+  "locality": "RAMILLIES"
+ },
+ "REBE": {
+  "name": "Hall des sports communal",
+  "street": "Chemin Trieu du Bois",
+  "number": "1",
+  "postalCode": "1430",
+  "locality": "REBECQ"
+ },
+ "REI1": {
+  "name": "Hall omnisports Stade G. Reiff",
+  "street": "Rue Ernest Laurent",
+  "number": "215",
+  "postalCode": "1420",
+  "locality": "BRAINE-L''ALLEUD"
+ },
+ "REI2": {
+  "name": "Hall omnisports Stade G. Reiff",
+  "street": "Rue Ernest Laurent",
+  "number": "215",
+  "postalCode": "1420",
+  "locality": "BRAINE-L''ALLEUD"
+ },
+ "RHOD": {
+  "name": "ASBL Wauterbos Sport",
+  "street": "Rue Tête d’Epine",
+  "number": "3",
+  "postalCode": "1640",
+  "locality": "RHODE-ST-GENÈSE"
+ },
+ "RIXE": {
+  "name": "Salle omnisports",
+  "street": "Avenue Clermont Tonnerre",
+  "number": "26",
+  "postalCode": "1330",
+  "locality": "RIXENSART"
+ },
+ "ROOS": {
+  "name": "Belleheide Sportcentrum",
+  "street": "Omer De Vidtslaan",
+  "number": "52",
+  "postalCode": "1760",
+  "locality": "ROOSDAAL"
+ },
+ "RUIS": {
+  "name": "Salle Braillard",
+  "street": "Wandelingstraat",
+  "number": "54",
+  "postalCode": "1601",
+  "locality": "RUISBROEK"
+ },
+ "SCHA": {
+  "name": "Hall omnisports Kinitix",
+  "street": "Boulevard Lambermont",
+  "number": "236",
+  "postalCode": "1030",
+  "locality": "SCHAERBEEK"
+ },
+ "SDAV": {
+  "name": "Complexe sportif",
+  "street": "Chemin de Bruyère du Coq",
+  "number": "51",
+  "postalCode": "1495",
+  "locality": "VILLERS-LA-VILLE"
+ },
+ "SIMO": {
+  "name": "Salle Simonet",
+  "street": "Avenue Théo Verbeeck",
+  "number": "10-12",
+  "postalCode": "1070",
+  "locality": "ANDERLECHT"
+ },
+ "SOI1": {
+  "name": "Centre sp de la Forêt de Soignes",
+  "street": "Chaussée de Wavre",
+  "number": "2057",
+  "postalCode": "1160",
+  "locality": "AUDERGHEM"
+ },
+ "SOI2": {
+  "name": "Centre sp de la Forêt de Soignes",
+  "street": "Chaussée de Wavre",
+  "number": "2057",
+  "postalCode": "1160",
+  "locality": "AUDERGHEM"
+ },
+ "SOI3": {
+  "name": "Centre sp de la Forêt de Soignes",
+  "street": "Chaussée de Wavre",
+  "number": "2057",
+  "postalCode": "1160",
+  "locality": "AUDERGHEM"
+ },
+ "STEE": {
+  "name": "Sporthal Hertblock",
+  "street": "Orchideënlaan",
+  "number": "18",
+  "postalCode": "1820",
+  "locality": "STEENOKKERZEEL"
+ },
+ "STGI": {
+  "name": "Salle omnisports STGI",
+  "street": "Rue de Russie",
+  "number": "41",
+  "postalCode": "1060",
+  "locality": "SAINT-GILLES"
+ },
+ "STJO": {
+  "name": "Salle Guy Cudell",
+  "street": "Rue des Deux Eglises",
+  "number": "107",
+  "postalCode": "1210",
+  "locality": "SAINT-JOSSE"
+ },
+ "SVLA": {
+  "name": "Sport Village",
+  "street": "Vieux Chemin de Wavre",
+  "number": "117",
+  "postalCode": "1380",
+  "locality": "LASNE"
+ },
+ "STPL": {
+  "name": "Wildersportcomplex",
+  "street": "Sportlaan",
+  "number": "11",
+  "postalCode": "1600",
+  "locality": "SINT-PIETERS-LEEUW"
+ },
+ "TERV": {
+  "name": "Sporthall Diependaal",
+  "street": "Lindeboomstraat",
+  "number": "30",
+  "postalCode": "3080",
+  "locality": "TERVUREN"
+ },
+ "TUBI": {
+  "name": "Hall des sports Stade Leburton",
+  "street": "Allée des sports",
+  "number": "7",
+  "postalCode": "1480",
+  "locality": "TUBIZE"
+ },
+ "UCL1": {
+  "name": "Centre sportif Mounier (UCL)",
+  "street": "Avenue E.Mounier",
+  "number": "87",
+  "postalCode": "1200",
+  "locality": "WOLUWE-ST-LAMBERT"
+ },
+ "UCL2": {
+  "name": "Centre sportif Mounier (UCL)",
+  "street": "Avenue E.Mounier",
+  "number": "87",
+  "postalCode": "1200",
+  "locality": "WOLUWE-ST-LAMBERT"
+ },
+ "UCL3": {
+  "name": "Centre sportif Mounier (UCL)",
+  "street": "Avenue E.Mounier",
+  "number": "87",
+  "postalCode": "1200",
+  "locality": "WOLUWE-ST-LAMBERT"
+ },
+ "VDPU": {
+  "name": "Salle Vanderputten",
+  "street": "Boulevard de l’Abattoir",
+  "number": "51",
+  "postalCode": "1000",
+  "locality": "BRUXELLES"
+ },
+ "VERH": {
+  "name": "Sportzaal campus spoor west",
+  "street": "Rue Verheyden",
+  "number": "39",
+  "postalCode": "1070",
+  "locality": "ANDERLECHT"
+ },
+ "VILV": {
+  "name": "Eurovolley Centrum (EVC)",
+  "street": "Beneluxlaan",
+  "number": "22",
+  "postalCode": "1800",
+  "locality": "VILVOORDE"
+ },
+ "VUBR": {
+  "name": "Salle V.U.B.",
+  "street": "Boulevard du Triomphe",
+  "number": "8",
+  "postalCode": "1050",
+  "locality": "BRUXELLES"
+ },
+ "VUB2": {
+  "name": "Salle V.U.B. 2",
+  "street": "Boulevard du Triomphe",
+  "number": "8",
+  "postalCode": "1050",
+  "locality": "BRUXELLES"
+ },
+ "WAAL": {
+  "name": "Waalborre",
+  "street": "Potaarde",
+  "number": "14",
+  "postalCode": "1730",
+  "locality": "ASSE"
+ },
+ "WABE": {
+  "name": "Centre scolaire de Berlaymont",
+  "street": "Drève d’Argenteuil",
+  "number": "10A",
+  "postalCode": "1410",
+  "locality": "WATERLOO"
+ },
+ "WALH": {
+  "name": "Centre sportif",
+  "street": "Rue Chapelle Sainte-Anne",
+  "number": "13",
+  "postalCode": "1457",
+  "locality": "WALHAIN-SAINT-PAUL"
+ },
+ "WASS": {
+  "name": "Scandinavian School Brussels",
+  "street": "Square d'Argenteuil",
+  "number": "5",
+  "postalCode": "1410",
+  "locality": "WATERLOO"
+ },
+ "WAVR": {
+  "name": "Hall des sports",
+  "street": "Avenue du Centre Sportif",
+  "number": "",
+  "postalCode": "1300",
+  "locality": "WAVRE"
+ },
+ "WEMM": {
+  "name": "Omnisportzaal",
+  "street": "Dijk",
+  "number": "34",
+  "postalCode": "1780",
+  "locality": "WEMMEL"
+ },
+ "WEZE": {
+  "name": "Hall des sports",
+  "street": "Avenue Astrid",
+  "number": "85",
+  "postalCode": "1970",
+  "locality": "WEZEMBEEK-OPPEM"
+ },
+ "WIL1": {
+  "name": "Salle Willegems",
+  "street": "Chaussée de Wavre",
+  "number": "1690",
+  "postalCode": "1160",
+  "locality": "AUDERGHEM"
+ },
+ "WIL2": {
+  "name": "Salle Vrijdaghs",
+  "street": "Chaussée de Wavre",
+  "number": "1690",
+  "postalCode": "1160",
+  "locality": "AUDERGHEM"
+ },
+ "WOEE": {
+  "name": "Ecole européenne",
+  "street": "Avenue Oscar Jespers",
+  "number": "75",
+  "postalCode": "1200",
+  "locality": "WOLUWE-ST-LAMBERT"
+ },
+ "WSTP": {
+  "name": "Sportcity",
+  "street": "Avenue Salome",
+  "number": "2",
+  "postalCode": "1150",
+  "locality": "WOLUWE-ST-PIERRE"
+ },
+ "WSTS": {
+  "name": "Gemeentelijke Sporthal Woluwe",
+  "street": "Leuvensesteenweg",
+  "number": "194",
+  "postalCode": "1940",
+  "locality": "ST-STEVENS-WOLUWE"
+ },
+ "ZAVE": {
+  "name": "Sporthal ZAVO",
+  "street": "Hoogstraat",
+  "number": "3",
+  "postalCode": "1930",
+  "locality": "ZAVENTEM"
+ },
+ "ZELL": {
+  "name": "Sporthal « Molenbos Zellik »",
+  "street": "Molenbos",
+  "number": "1",
+  "postalCode": "1731",
+  "locality": "ZELLIK"
+ },
+ "ZEMS": {
+  "name": "Sporthal De Waterleest",
+  "street": "Waterleestweg",
+  "number": "12",
+  "postalCode": "1980",
+  "locality": "ZEMST"
+ }
+}

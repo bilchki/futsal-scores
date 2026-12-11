@@ -12,6 +12,7 @@ import { scrapeAll } from './scrape.mjs';
 import { FORMAT_VERSION, merge, validate } from './merge.mjs';
 import { buildCalendars } from './agenda.mjs';
 import { detectEvents } from './notify.mjs';
+import { applyGeo, loadGeo } from './geo.mjs';
 
 const OUT = process.env.OUT ?? 'public/donnees.json';
 
@@ -41,6 +42,7 @@ const previous = await loadPrevious();
 if (process.env.REBUILD_ONLY === '1') {
   if (previous?.version !== FORMAT_VERSION) throw new Error('REBUILD_ONLY : aucune donnée publiée au bon format');
   fs.mkdirSync(path.dirname(OUT), { recursive: true });
+  console.log(`Salles placées sur la carte : ${applyGeo(previous, loadGeo())}`);
   fs.writeFileSync(OUT, JSON.stringify(previous));
   writeCalendars(previous);
   process.exit(0);
@@ -62,6 +64,7 @@ if (problems.length) {
   if (previous) fs.writeFileSync(OUT, JSON.stringify(previous));
   process.exitCode = 1;
 } else {
+  console.log(`Salles placées sur la carte : ${applyGeo(data, loadGeo())}`);
   fs.writeFileSync(OUT, JSON.stringify(data));
   console.log(`Écrit : ${OUT} (${(fs.statSync(OUT).size / 1024).toFixed(0)} Ko)`);
   writeCalendars(data);
