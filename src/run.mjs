@@ -11,6 +11,7 @@ import path from 'node:path';
 import { scrapeAll } from './scrape.mjs';
 import { FORMAT_VERSION, merge, validate } from './merge.mjs';
 import { buildCalendars } from './agenda.mjs';
+import { detectEvents } from './notify.mjs';
 
 const OUT = process.env.OUT ?? 'public/donnees.json';
 
@@ -64,6 +65,11 @@ if (problems.length) {
   fs.writeFileSync(OUT, JSON.stringify(data));
   console.log(`Écrit : ${OUT} (${(fs.statSync(OUT).size / 1024).toFixed(0)} Ko)`);
   writeCalendars(data);
+  // Changements à notifier : envoyés par une étape séparée, après la publication des données.
+  const events = detectEvents(previous, data);
+  fs.mkdirSync('notif', { recursive: true });
+  fs.writeFileSync('notif/events.json', JSON.stringify(events));
+  console.log(`Notifications à envoyer : ${events.length} événements`);
 }
 
 /** Un agenda .ics par équipe, à côté de donnees.json (dossier agenda/). */

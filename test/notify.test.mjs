@@ -1,0 +1,76 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { compactProvince } from '../src/compact.mjs';
+import { buildMessages, detectEvents, sendAll } from '../src/notify.mjs';
+
+const T = (id, name) => ({ id, name, short: name.slice(0, 3) });
+const V = (short, name, city) => ({ short, name, city });
+const G = (id, o) => ({ id, ref: `R${id}`, week: 1, round: '1', forfeit: null, homeScore: null, awayScore: null, venue: V('A', 'Salle A', 'Ixelles'), status: 'prevu', time: '20:30', home: T(10, 'Alpha'), away: T(20, 'Beta'), ...o });
+const data = (games) => ({ version: 2, provinces: [compactProvince({ id: 'bbw', name: 'BBW', series: [{ id: 1, short: 'P1', name: 'Provinciale 1', ranking: [], games }] })] });
+const MORNING = new Date('2026-12-12T07:10:00Z'); // 8h10 à Bruxelles
+const EVENING = new Date('2026-12-12T22:40:00Z'); // 23h40
+
+test('rien au premier relevé ni si le format change', () => {
+  assert.deepEqual(detectEvents(null, data([G(1, { date: '2026-12-12' })]), MORNING), []);
+  assert.deepEqual(detectEvents({ version: 1 }, data([G(1, { date: '2026-12-12' })]), MORNING), []);
+});
+
+test('résultat, remise, horaire, salle, rappel du matin', () => {
+  const prev = data([
+    G(1, { date: '2026-12-11' }),
+    G(2, { date: '2026-12-19' }),
+    G(3, { date: '2026-12-19', time: '20:00' }),
+    G(4, { date: '2026-12-19' }),
+    G(5, { date: '2026-12-12' }),
+    G(6, { date: '2026-12-01', status: 'joue', homeScore: 1, awayScore: 0 }),
+  ]);
+  const next = data([
+    G(1, { date: '2026-12-11', status: 'joue', homeScore: 5, awayScore: 3 }),
+    G(2, { date: '2026-12-19', status: 'remis' }),
+    G(3, { date: '2026-12-20', time: '18:00' }),
+    G(4, { date: '2026-12-19', venue: V('B', 'Hall B', 'Uccle') }),
+    G(5, { date: '2026-12-12' }),
+    G(6, { date: '2026-12-01', status: 'joue', homeScore: 1, awayScore: 0 }),
+    G(7, { date: '2026-12-01', status: 'joue', homeScore: 9, awayScore: 9 }), // nouveau dans le relevé : pas de notification
+  ]);
+  const ev = detectEvents(prev, next, MORNING);
+  assert.deepEqual(ev.map((e) => `${e.gameId}:${e.kind}`), ['1:resultat', '2:remise', '3:horaire', '4:salle', '5:rappel']);
+  assert.equal(ev[0].title, 'Alpha 5–3 Beta');
+  assert.equal(ev[2].body, 'Alpha – Beta : maintenant dim. 20/12 à 18h00 (avant : sam. 19/12 à 20h00).');
+  assert.equal(ev[3].body, 'Alpha – Beta (sam. 19/12 à 20h30) : Hall B, Uccle.');
+  assert.equal(ev[4].body, '20h30 · Alpha – Beta · Salle A');
+  assert.deepEqual(detectEvents(prev, next, EVENING).map((e) => e.kind), ['resultat', 'remise', 'horaire', 'salle']);
+});
+
+const PREFS = { resultat: true, horaire: true, salle: true, remise: true, rappel: false };
+const ev = (gameId, kind, teams = [10, 20]) => ({ gameId, kind, teams, title: `T${gameId}`, body: 'b' });
+
+test('destinataires : équipes suivies, préférences, sans doublon', () => {
+  const subs = [
+    { token: 'A', teams: [10, 20], prefs: PREFS },
+    { token: 'B', teams: [99], prefs: PREFS },
+    { token: 'C', teams: [20], prefs: { ...PREFS, resultat: false } },
+  ];
+  const m = buildMessages([ev(1, 'resultat'), ev(2, 'rappel'), ev(3, 'salle')], subs);
+  assert.deepEqual(m.map((x) => `${x.to}:${x.data.matchId}`), ['A:m-1', 'A:m-3', 'C:m-3']);
+});
+
+test('récapitulatif au-delà de 4 nouvelles', () => {
+  const m = buildMessages([1, 2, 3, 4, 5].map((i) => ev(i, 'resultat')), [{ token: 'A', teams: [10], prefs: PREFS }]);
+  assert.equal(m.length, 1);
+  assert.equal(m[0].title, '5 nouvelles pour vos équipes');
+  assert.deepEqual(m[0].data, { kind: 'recap' });
+});
+
+test('envoi par lots de 100 et jetons refusés', async () => {
+  const calls = [];
+  const fetchImpl = async (url, init) => {
+    const batch = JSON.parse(init.body);
+    calls.push(batch.length);
+    return { ok: true, json: async () => ({ data: batch.map((x) => (x.to === 'T5' ? { status: 'error', details: { error: 'DeviceNotRegistered' } } : { status: 'ok' })) }) };
+  };
+  const msgs = Array.from({ length: 150 }, (_, i) => ({ to: `T${i}`, title: 't', body: 'b' }));
+  const r = await sendAll(msgs, { fetchImpl });
+  assert.deepEqual(calls, [100, 50]);
+  assert.deepEqual(r, { ok: 149, failed: 1, invalid: ['T5'] });
+});
