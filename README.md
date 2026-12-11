@@ -1,6 +1,6 @@
 # futsal-scores
 
-Robot qui relève **deux fois par jour (8h00 et 23h30, heure de Bruxelles)** les scores, calendriers et classements **publics** du futsal francophone belge sur [lffs.eu](https://www.lffs.eu/), et les publie dans un fichier JSON pour une application mobile.
+Robot qui relève **deux fois par jour (vers 8h et 23h30, heure de Bruxelles)** les scores, calendriers et classements **publics** du futsal francophone belge sur [lffs.eu](https://www.lffs.eu/), et les publie dans un fichier JSON pour une application mobile.
 
 **Projet indépendant, non affilié à la LFFS.**
 

@@ -2,12 +2,14 @@ name: Mise à jour des scores
 
 on:
   schedule:
-    # 8h00 et 23h30 heure de Bruxelles. GitHub ne connaît que l'heure UTC :
+    # Vers 8h et 23h30 heure de Bruxelles (minutes décalées : GitHub retarde ou saute souvent les horaires « pile »).
+    # GitHub ne connaît que l'heure UTC :
     # chaque horaire est programmé deux fois (hiver / été) et le job ne garde que le bon.
-    - cron: '0 7 * * *'    # 8h00 en hiver (UTC+1)
-    - cron: '0 6 * * *'    # 8h00 en été (UTC+2)
-    - cron: '30 22 * * *'  # 23h30 en hiver
-    - cron: '30 21 * * *'  # 23h30 en été
+    - cron: '7 7 * * *'    # 8h07 en hiver (UTC+1)
+    - cron: '7 6 * * *'    # 8h07 en été (UTC+2)
+    - cron: '37 22 * * *'  # 23h37 en hiver
+    - cron: '37 21 * * *'  # 23h37 en été
+    - cron: '17 10 * * *'  # rattrapage : seulement si les données ont plus de 14 h (horaire sauté par GitHub)
   workflow_dispatch:
     inputs:
       full:
@@ -39,8 +41,13 @@ jobs:
           s="${{ github.event.schedule }}"
           go=true
           case "$s" in
-            "0 7 * * *"|"30 22 * * *") [ "$offset" = "+0100" ] || go=false ;;
-            "0 6 * * *"|"30 21 * * *") [ "$offset" = "+0200" ] || go=false ;;
+            "7 7 * * *"|"37 22 * * *") [ "$offset" = "+0100" ] || go=false ;;
+            "7 6 * * *"|"37 21 * * *") [ "$offset" = "+0200" ] || go=false ;;
+            "17 10 * * *")
+              last=$(curl -fsS "https://bilchki.github.io/futsal-scores/donnees.json" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{try{console.log(JSON.parse(s).updatedAt)}catch{console.log('')}})" || true)
+              age=$(node -e "const t=Date.parse(process.argv[1]);console.log(Number.isNaN(t)?999:Math.floor((Date.now()-t)/3600000))" "$last")
+              echo "Dernière publication : $last ($age h)"
+              [ "$age" -ge 14 ] || go=false ;;
           esac
           echo "go=$go" >> "$GITHUB_OUTPUT"
           echo "Déclencheur: ${s:-manuel} — décalage Bruxelles $offset — lancer: $go"
