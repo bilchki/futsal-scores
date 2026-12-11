@@ -45,7 +45,7 @@ test('fusion : calendrier complet + mise à jour par les matchs de la semaine', 
   const { data } = merge(null, cap, '2026-12-11T07:00:00Z');
   const s = data.provinces[0].series[0];
   assert.equal(s.games.length, 2);
-  assert.equal(s.games.find((g) => g.id === 1).homeScore, 3, 'le score de la semaine remplace le calendrier');
+  assert.equal(s.games.find((g) => g.id === 1).hs, 3, 'le score de la semaine remplace le calendrier');
   assert.equal(s.ranking[0].points, 25);
   assert.deepEqual(validate(data, null), []);
 });
@@ -72,4 +72,24 @@ test('validation : refuse une chute brutale du nombre de matchs', () => {
 
 test('validation : détecte un champ interdit', () => {
   assert.match(validate({ provinces: [{ series: [{ games: [{ home_team_pin: '1' }] }] }] }, null).join(' '), /champs interdits/);
+});
+
+test('format compact : équipes et salles une seule fois, aller-retour sans perte', async () => {
+  const { compactProvince, expandProvince } = await import('../src/compact.mjs');
+  const cap = { bbw: { ok: true, series: [rawSerie()], rankings: { 10: [rawRank()] }, fullGames: { 10: [rawGame({ id: 1 }), rawGame({ id: 2, home_team_id: 200, away_team_id: 100, home_team_name: 'EQUIPE B', away_team_name: 'EQUIPE A', home_team_short_name: 'B', away_team_short_name: 'A' })] }, weekGames: [] } };
+  const { data } = merge(null, cap, 't1');
+  const p = data.provinces[0];
+  assert.equal(data.version, 2);
+  assert.deepEqual(Object.keys(p.teams).sort(), ['100', '200']);
+  assert.equal(p.series[0].games[0].home, 100);
+  assert.equal(p.venues.VDPU.city, 'Bruxelles');
+  assert.equal((JSON.stringify(p).match(/EQUIPE A/g) ?? []).length, 1, 'nom d’équipe écrit une seule fois');
+  const back = expandProvince(p);
+  assert.equal(back.series[0].games[1].home.name, 'EQUIPE B');
+  assert.deepEqual(compactProvince(back), p);
+});
+
+test('ancienne version du fichier : ignorée (relecture complète)', () => {
+  const { data } = merge({ version: 1, provinces: [{ id: 'bbw', series: [{ id: 10, games: [{ id: 9 }] }] }] }, { bbw: { ok: false } }, 't');
+  assert.equal(data.provinces.length, 0);
 });

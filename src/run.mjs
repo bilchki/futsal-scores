@@ -9,7 +9,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { scrapeAll } from './scrape.mjs';
-import { merge, validate } from './merge.mjs';
+import { FORMAT_VERSION, merge, validate } from './merge.mjs';
 
 const OUT = process.env.OUT ?? 'public/donnees.json';
 
@@ -34,7 +34,7 @@ async function loadPrevious() {
 
 const { weekday, hour } = brusselsNow();
 const previous = await loadPrevious();
-const firstRun = !previous;
+const firstRun = previous?.version !== FORMAT_VERSION;
 const full = process.env.FULL === '1' || firstRun || (weekday === 'Mon' && hour < 12);
 const only = process.env.ONLY ? process.env.ONLY.split(',') : null;
 const limit = Number(process.env.LIMIT ?? 0);

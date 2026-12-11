@@ -3,6 +3,9 @@
  * Règle d'or : en cas de doute (page en panne, réponse vide), on GARDE l'ancienne donnée.
  */
 import { cleanGame, cleanRanking, cleanSerie, findForbidden } from './sanitize.mjs';
+import { compactProvince, expandProvince } from './compact.mjs';
+
+export const FORMAT_VERSION = 2;
 
 export const PROVINCES = [
   { id: 'bbw', name: 'Bruxelles - Brabant wallon', path: '/competitions-bruxelles-brabant-wallon/' },
@@ -22,14 +25,15 @@ const byDateTime = (a, b) => `${a.date ?? '9999'} ${a.time ?? ''}`.localeCompare
  */
 export function merge(previous, captured, now) {
   const report = [];
-  const prevProv = new Map((previous?.provinces ?? []).map((p) => [p.id, p]));
+  const usable = previous?.version === FORMAT_VERSION ? previous : null;
+  const prevProv = new Map((usable?.provinces ?? []).map((p) => [p.id, expandProvince(p)]));
   const provinces = [];
 
   for (const def of PROVINCES) {
     const cap = captured[def.id];
     const old = prevProv.get(def.id);
     if (!cap || !cap.ok || !Array.isArray(cap.series) || cap.series.length === 0) {
-      if (old) provinces.push(old);
+      if (old) provinces.push(compactProvince(old));
       report.push(`${def.id}: lecture impossible, version précédente conservée${old ? '' : ' (aucune)'}`);
       continue;
     }
@@ -59,11 +63,11 @@ export function merge(previous, captured, now) {
     const nGames = series.reduce((n, s) => n + s.games.length, 0);
     const nRank = series.filter((s) => s.ranking.length > 0).length;
     report.push(`${def.id}: ${series.length} séries, ${nGames} matchs, ${nRank} classements`);
-    provinces.push({ id: def.id, name: def.name, updatedAt: now, series });
+    provinces.push(compactProvince({ id: def.id, name: def.name, updatedAt: now, series }));
   }
 
   const data = {
-    version: 1,
+    version: FORMAT_VERSION,
     updatedAt: now,
     season: '2026-2027',
     source: { label: 'Données publiques de lffs.eu', url: 'https://www.lffs.eu/' },
@@ -79,7 +83,7 @@ export function validate(data, previous) {
   const forbidden = findForbidden(data);
   if (forbidden.length) problems.push(`champs interdits présents : ${forbidden.slice(0, 5).join(', ')}`);
   if (!Array.isArray(data.provinces) || data.provinces.length === 0) problems.push('aucune province');
-  const count = (d) => (d?.provinces ?? []).reduce((n, p) => n + p.series.reduce((m, s) => m + s.games.length, 0), 0);
+  const count = (d) => (d?.provinces ?? []).reduce((n, p) => n + (p.series ?? []).reduce((m, s) => m + (s.games?.length ?? 0), 0), 0);
   const now = count(data);
   const before = count(previous);
   if (now === 0) problems.push('aucun match');
