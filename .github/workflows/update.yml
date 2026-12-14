@@ -84,7 +84,7 @@ jobs:
           OUT: public/donnees.json
         run: |
           npm run update
-          cp site/index.html public/index.html
+          cp site/*.html public/
 
       - uses: actions/upload-pages-artifact@v3
         if: steps.gate.outputs.go == 'true'
