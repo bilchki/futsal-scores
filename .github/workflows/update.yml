@@ -99,11 +99,13 @@ jobs:
         uses: actions/deploy-pages@v4
 
       # Après la publication : les notifications renvoient vers des données déjà en ligne.
-      # Sans NOTIFY_URL (variable) / NOTIFY_KEY (secret), rien n'est envoyé.
+      # Abonnements gardés dans Supabase. Sans NOTIFY_URL (variable) / NOTIFY_KEY (secret), rien n'est envoyé.
       - name: Notifications
         if: steps.gate.outputs.go == 'true'
         env:
           NOTIFY_URL: ${{ vars.NOTIFY_URL }}
+          # Clé publique du projet Supabase (pas un secret : la même est dans l'app).
+          NOTIFY_APIKEY: sb_publishable_kYh7XCZVer1KjSMKQPVI7A_2qQXxcqU
           NOTIFY_KEY: ${{ secrets.NOTIFY_KEY }}
           EXPO_ACCESS_TOKEN: ${{ secrets.EXPO_ACCESS_TOKEN }}
         run: node src/notify-cli.mjs notif/events.json
