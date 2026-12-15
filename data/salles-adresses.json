@@ -8,8 +8,8 @@
  },
  "ACJI": {
   "name": "Athénée Charles Janssens",
-  "street": "Chaussée de Wavre, 152",
-  "number": "",
+  "street": "Chaussée de Wavre",
+  "number": "152",
   "postalCode": "1050",
   "locality": "IXELLES"
  },
@@ -64,7 +64,7 @@
  },
  "BEMP": {
   "name": "Complexe Sportif du Bempt",
-  "street": "Bd 2ème Armée Britannique",
+  "street": "Boulevard de la 2e Armée Britannique",
   "number": "1",
   "postalCode": "1190",
   "locality": "FOREST"
@@ -81,14 +81,14 @@
   "street": "Place des Sports",
   "number": "1",
   "postalCode": "1348",
-  "locality": "OTTIGNIES"
+  "locality": "Louvain-la-Neuve"
  },
  "BLO2": {
   "name": "Centre sportif du Blocry",
   "street": "Place des Sports",
   "number": "1",
   "postalCode": "1348",
-  "locality": "OTTIGNIES"
+  "locality": "Louvain-la-Neuve"
  },
  "BOLI": {
   "name": "Complexe Sportif Cyntha Bolingo",
@@ -109,7 +109,7 @@
   "street": "Rue des Chalets",
   "number": "1/11",
   "postalCode": "1082",
-  "locality": "BERCHEM-STE-AGATHE"
+  "locality": "Berchem-Sainte-Agathe"
  },
  "CERI": {
   "name": "Complexe sportif du CERIA",
@@ -126,11 +126,11 @@
   "locality": "CHAUMONT"
  },
  "CLBE": {
-  "name": "Centre de loisirs Berchem -S-A",
+  "name": "Centre de loisirs de Berchem-Sainte-Agathe",
   "street": "Avenue de la Basilique",
   "number": "14",
   "postalCode": "1082",
-  "locality": "BERCHEM-STE-AGATHE"
+  "locality": "Berchem-Sainte-Agathe"
  },
  "COMK": {
   "name": "Sporthal Comenius",
@@ -165,7 +165,7 @@
   "street": "Rue Konkel",
   "number": "208",
   "postalCode": "1200",
-  "locality": "WOLUWE-ST-LAMBERT"
+  "locality": "Woluwe-Saint-Lambert"
  },
  "DBDB": {
   "name": "Sporthal Don Bosco",
@@ -204,14 +204,14 @@
  },
  "EVER": {
   "name": "Salle F. Guillaume",
-  "street": "Av. Anciens Combattants",
+  "street": "Avenue des Anciens Combattants",
   "number": "300",
   "postalCode": "1140",
   "locality": "EVERE"
  },
  "FLEN": {
   "name": "Athénée Toverfluit",
-  "street": "Rue de la Flute Enchantée",
+  "street": "Rue de la Flûte Enchantée",
   "number": "19",
   "postalCode": "1080",
   "locality": "MOLENBEEK"
@@ -291,7 +291,7 @@
   "street": "Rue Le Brouc",
   "number": "2",
   "postalCode": "1357",
-  "locality": "HELECINE"
+  "locality": "Hélécine"
  },
  "HEYM": {
   "name": "Salle omnisports Heyvaert",
@@ -344,7 +344,7 @@
  },
  "JETT": {
   "name": "Salle omnisports",
-  "street": "Av. du Comte de Jette",
+  "street": "Avenue du Comte de Jette",
   "number": "3",
   "postalCode": "1090",
   "locality": "JETTE"
@@ -395,7 +395,7 @@
   "name": "Centre sportif",
   "street": "Route d'Ohain",
   "number": "9A",
-  "postalCode": "1338",
+  "postalCode": "1380",
   "locality": "LASNE"
  },
  "LEMB": {
@@ -445,7 +445,7 @@
   "street": "Rue des Hayeffes",
   "number": "27A",
   "postalCode": "1435",
-  "locality": "MONT-ST-GUIBERT"
+  "locality": "Mont-Saint-Guibert"
  },
  "NEER": {
   "name": "Salle omnisports de Neerstalle",
@@ -522,21 +522,21 @@
   "street": "Rue Ernest Laurent",
   "number": "215",
   "postalCode": "1420",
-  "locality": "BRAINE-L''ALLEUD"
+  "locality": "Braine-l'Alleud"
  },
  "REI2": {
   "name": "Hall omnisports Stade G. Reiff",
   "street": "Rue Ernest Laurent",
   "number": "215",
   "postalCode": "1420",
-  "locality": "BRAINE-L''ALLEUD"
+  "locality": "Braine-l'Alleud"
  },
  "RHOD": {
   "name": "ASBL Wauterbos Sport",
   "street": "Rue Tête d’Epine",
   "number": "3",
   "postalCode": "1640",
-  "locality": "RHODE-ST-GENÈSE"
+  "locality": "Rhode-Saint-Genèse"
  },
  "RIXE": {
   "name": "Salle omnisports",
@@ -581,21 +581,21 @@
   "locality": "ANDERLECHT"
  },
  "SOI1": {
-  "name": "Centre sp de la Forêt de Soignes",
+  "name": "Centre sportif de la Forêt de Soignes",
   "street": "Chaussée de Wavre",
   "number": "2057",
   "postalCode": "1160",
   "locality": "AUDERGHEM"
  },
  "SOI2": {
-  "name": "Centre sp de la Forêt de Soignes",
+  "name": "Centre sportif de la Forêt de Soignes",
   "street": "Chaussée de Wavre",
   "number": "2057",
   "postalCode": "1160",
   "locality": "AUDERGHEM"
  },
  "SOI3": {
-  "name": "Centre sp de la Forêt de Soignes",
+  "name": "Centre sportif de la Forêt de Soignes",
   "street": "Chaussée de Wavre",
   "number": "2057",
   "postalCode": "1160",
@@ -652,24 +652,24 @@
  },
  "UCL1": {
   "name": "Centre sportif Mounier (UCL)",
-  "street": "Avenue E.Mounier",
+  "street": "Avenue Emmanuel Mounier",
   "number": "87",
   "postalCode": "1200",
-  "locality": "WOLUWE-ST-LAMBERT"
+  "locality": "Woluwe-Saint-Lambert"
  },
  "UCL2": {
   "name": "Centre sportif Mounier (UCL)",
-  "street": "Avenue E.Mounier",
+  "street": "Avenue Emmanuel Mounier",
   "number": "87",
   "postalCode": "1200",
-  "locality": "WOLUWE-ST-LAMBERT"
+  "locality": "Woluwe-Saint-Lambert"
  },
  "UCL3": {
   "name": "Centre sportif Mounier (UCL)",
-  "street": "Avenue E.Mounier",
+  "street": "Avenue Emmanuel Mounier",
   "number": "87",
   "postalCode": "1200",
-  "locality": "WOLUWE-ST-LAMBERT"
+  "locality": "Woluwe-Saint-Lambert"
  },
  "VDPU": {
   "name": "Salle Vanderputten",
@@ -774,21 +774,21 @@
   "street": "Avenue Oscar Jespers",
   "number": "75",
   "postalCode": "1200",
-  "locality": "WOLUWE-ST-LAMBERT"
+  "locality": "Woluwe-Saint-Lambert"
  },
  "WSTP": {
   "name": "Sportcity",
   "street": "Avenue Salome",
   "number": "2",
   "postalCode": "1150",
-  "locality": "WOLUWE-ST-PIERRE"
+  "locality": "Woluwe-Saint-Pierre"
  },
  "WSTS": {
   "name": "Gemeentelijke Sporthal Woluwe",
   "street": "Leuvensesteenweg",
   "number": "194",
   "postalCode": "1940",
-  "locality": "ST-STEVENS-WOLUWE"
+  "locality": "Sint-Stevens-Woluwe"
  },
  "ZAVE": {
   "name": "Sporthal ZAVO",
