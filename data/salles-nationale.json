@@ -6,7 +6,12 @@
     "1|ZVC PIBO Bilzen A": "NAT-KIMP",
     "1|ROAM Hasselt": "NAT-ALVE",
     "1|Racing Genk Futsal": "NAT-SPGP",
-    "1|UR SENSEI SUSHI ANDERLECHT": "BAYU"
+    "1|UR SENSEI SUSHI ANDERLECHT": "BAYU",
+    "1|REALDEV VILVOORDE": "NAT-KVIL",
+    "1|ZVK Eisden-Dorp A": "NAT-HELX",
+    "1|Real Elmos Herentals": "NAT-SVHE",
+    "1|Sporting Anderlecht Futsal": "NAT-BONN",
+    "1|Futsal Team Charleroi": "NAT-GARE"
   },
   "venues": {
     "NAT-ROOI": {
@@ -24,6 +29,26 @@
     "NAT-SPGP": {
       "name": "Sporthal SportinGenk Park",
       "city": "Genk"
+    },
+    "NAT-KVIL": {
+      "name": "Sport- en cultuurcentrum .K",
+      "city": "Vilvoorde"
+    },
+    "NAT-HELX": {
+      "name": "Sporthal De Helix",
+      "city": "Maasmechelen"
+    },
+    "NAT-SVHE": {
+      "name": "Sport Vlaanderen Herentals",
+      "city": "Herentals"
+    },
+    "NAT-BONN": {
+      "name": "P&V Bonnet Arena",
+      "city": "Roosdaal"
+    },
+    "NAT-GARE": {
+      "name": "Complexe sportif de la Garenne",
+      "city": "Charleroi"
     }
   }
 }
