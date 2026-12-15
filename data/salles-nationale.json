@@ -11,7 +11,9 @@
     "1|ZVK Eisden-Dorp A": "NAT-HELX",
     "1|Real Elmos Herentals": "NAT-SVHE",
     "1|Sporting Anderlecht Futsal": "NAT-BONN",
-    "1|Futsal Team Charleroi": "NAT-GARE"
+    "1|Futsal Team Charleroi": "NAT-GARE",
+    "1|Bouraza FT Brussels": "NAT-MIDI",
+    "1|Futsal Team Gantoise A": "NAT-TOLH"
   },
   "venues": {
     "NAT-ROOI": {
@@ -49,6 +51,14 @@
     "NAT-GARE": {
       "name": "Complexe sportif de la Garenne",
       "city": "Charleroi"
+    },
+    "NAT-MIDI": {
+      "name": "Salle du Palais du Midi",
+      "city": "Bruxelles"
+    },
+    "NAT-TOLH": {
+      "name": "Sporthal Tolhuis",
+      "city": "Gent"
     }
   }
 }
