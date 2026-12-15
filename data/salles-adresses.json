@@ -67,14 +67,14 @@
   "street": "Bd 2ème Armée Britannique",
   "number": "1",
   "postalCode": "1190",
-  "locality": "FORESR"
+  "locality": "FOREST"
  },
  "BEUD": {
   "name": "Complexe Sportif Baudin",
   "street": "Rue Charles Baudin",
   "number": "24a",
   "postalCode": "1080",
-  "locality": "FORESR"
+  "locality": "MOLENBEEK"
  },
  "BLO1": {
   "name": "Centre sportif du Blocry",
@@ -270,7 +270,7 @@
   "street": "Lenniksesteenweg",
   "number": "2",
   "postalCode": "1500",
-  "locality": "HALLA"
+  "locality": "HALLE"
  },
  "HARE": {
   "name": "Salle omnisports",
