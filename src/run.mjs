@@ -5,6 +5,7 @@
  *   LIMIT=3          limite le nombre de séries par province (tests)
  *   PREVIOUS_URL=... adresse de la version publiée précédente
  *   OUT=public/donnees.json
+ *   NATIONALE=1      ajoute le futsal national (fichiers RBFA) ; sinon la Nationale n'est pas publiée
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -13,6 +14,7 @@ import { FORMAT_VERSION, merge, validate } from './merge.mjs';
 import { buildCalendars } from './agenda.mjs';
 import { detectEvents } from './notify.mjs';
 import { applyGeo, loadGeo } from './geo.mjs';
+import { fetchNational } from './rbfa.mjs';
 
 const OUT = process.env.OUT ?? 'public/donnees.json';
 
@@ -55,6 +57,7 @@ console.log(`Passage ${full ? 'COMPLET' : 'rapide'} — ${only ? only.join(',') 
 
 const captured = await scrapeAll({ full, only, limit });
 const { data, report } = merge(previous, captured, new Date().toISOString());
+await addNational(data, previous);
 console.log(report.join('\n'));
 const problems = validate(data, previous);
 
@@ -87,4 +90,21 @@ function writeCalendars(d) {
     bytes += Buffer.byteLength(content);
   }
   console.log(`Agendas : ${files.size} équipes (${(bytes / 1e6).toFixed(1)} Mo)`);
+}
+
+/** Futsal national (RBFA) : ajouté seulement avec NATIONALE=1. En cas d'échec, la version précédente est gardée. */
+async function addNational(d, prev) {
+  if (process.env.NATIONALE !== '1') return;
+  let nat = null;
+  try {
+    nat = await fetchNational(d.updatedAt);
+    console.log(`nat: ${nat.series.length} séries, ${nat.series.reduce((n, s) => n + s.games.length, 0)} matchs (RBFA)`);
+  } catch (e) {
+    nat = (prev?.provinces ?? []).find((p) => p.id === 'nat') ?? null;
+    console.log(`nat: lecture RBFA impossible (${e.message}), version précédente ${nat ? 'conservée' : 'absente'}`);
+  }
+  if (!nat) return;
+  d.provinces = [nat, ...d.provinces.filter((p) => p.id !== 'nat')];
+  d.source = { label: 'Données publiques de lffs.eu et de la RBFA', url: 'https://www.lffs.eu/' };
+  d.notice = 'Application indépendante, non affiliée à la LFFS ni à la RBFA. Vérifiez les informations importantes sur lffs.eu et rbfa.be.';
 }

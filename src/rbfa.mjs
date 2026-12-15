@@ -1,0 +1,142 @@
+/**
+ * Futsal national (RBFA) : calendrier, résultats et classements des divisions nationales,
+ * lus dans les fichiers CSV que la RBFA publie chaque nuit (page « Downloads » de Voetbal Vlaanderen).
+ * Le résultat est une « province » d'identifiant nat, au même format compact que les autres.
+ * Seuls les faits sportifs sont repris (équipes, dates, scores, classements) : pas les arbitres.
+ */
+import zlib from 'node:zlib';
+
+export const RBFA_FILES = {
+  results: 'https://static.rbfa.be/project/publiek/download/natresdownS.zip',
+  rankings: 'https://static.rbfa.be/project/publiek/download/natcltdownS.zip',
+};
+
+/** Codes RBFA des séries → id fixe (stable d'une saison à l'autre) et nom affiché. */
+export const NAT_SERIES = [
+  { code: '1', id: 99000, name: 'Division 1', short: 'D1' },
+  { code: '2A', id: 99001, name: 'Division 2A', short: 'D2A' },
+  { code: '2B', id: 99002, name: 'Division 2B', short: 'D2B' },
+  { code: 'D1A', id: 99003, name: 'Division 1 Dames', short: 'D1 Dames' },
+  { code: 'U21/1', id: 99004, name: 'U21 Division 1', short: 'U21 D1' },
+  { code: 'U21/2A', id: 99005, name: 'U21 Division 2A', short: 'U21 D2A' },
+  { code: 'U21/2B', id: 99006, name: 'U21 Division 2B', short: 'U21 D2B' },
+  { code: '17A', id: 99007, name: 'U17', short: 'U17' },
+  { code: '15A', id: 99008, name: 'U15', short: 'U15' },
+];
+
+/** Premier fichier d'une archive zip (lecture du répertoire central, méthodes « stocké » et « deflate »). */
+export function unzipFirst(buf) {
+  let eocd = -1;
+  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--) {
+    if (buf.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
+  }
+  if (eocd < 0) throw new Error('archive zip illisible');
+  const cd = buf.readUInt32LE(eocd + 16);
+  if (buf.readUInt32LE(cd) !== 0x02014b50) throw new Error('répertoire zip illisible');
+  const method = buf.readUInt16LE(cd + 10);
+  const size = buf.readUInt32LE(cd + 20);
+  const local = buf.readUInt32LE(cd + 42);
+  const start = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
+  const data = buf.subarray(start, start + size);
+  if (method === 0) return data;
+  if (method === 8) return zlib.inflateRawSync(data);
+  throw new Error(`compression zip non gérée (${method})`);
+}
+
+/** CSV RBFA : séparateur « ; », encodage Latin-1, première ligne = en-têtes. */
+export function parseCsv(bytes) {
+  const lines = new TextDecoder('latin1').decode(bytes).trim().split(/\r?\n/);
+  const head = lines.shift().split(';').map((h) => h.trim());
+  return lines.filter((l) => l.trim()).map((l) => {
+    const cells = l.split(';');
+    return Object.fromEntries(head.map((h, i) => [h, (cells[i] ?? '').trim()]));
+  });
+}
+
+/** Identifiant numérique stable à partir d'un texte (FNV-1a). */
+function stableId(base, text) {
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return base + ((h >>> 0) % 90000000);
+}
+
+const int = (v) => (v === '' || v == null || Number.isNaN(Number(v)) ? null : Math.trunc(Number(v)));
+const isoDate = (d) => {
+  const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(d ?? '');
+  return m ? `${m[3]}-${m[2]}-${m[1]}` : null;
+};
+const byDateTime = (a, b) => `${a.date ?? '9999'} ${a.time ?? ''}`.localeCompare(`${b.date ?? '9999'} ${b.time ?? ''}`);
+
+/**
+ * @param results lignes du CSV « calendrier et résultats » (DIV, DATE, HOUR, HOME, AWAY, RH, RA, STATUS, MD…)
+ * @param rankings lignes du CSV « classements » (DIV, POS, TEAM, M, W, L, D, G+, G-, PTS, PER)
+ */
+export function buildNational(results, rankings, now) {
+  const teams = {};
+  const teamId = (code, name) => {
+    const id = stableId(1000000000, `${code}|${name.toLowerCase()}`);
+    teams[id] ??= { name, short: name };
+    return id;
+  };
+  const series = [];
+  for (const def of NAT_SERIES) {
+    const res = results.filter((r) => r.DIV === def.code && r.HOME && r.AWAY);
+    const clt = rankings.filter((r) => r.DIV === def.code && r.TEAM);
+    if (!res.length && !clt.length) continue;
+    const ranking = clt
+      .map((r) => ({
+        position: int(r.POS), teamId: teamId(def.code, r.TEAM), played: int(r.M),
+        // Attention : l'ordre des colonnes RBFA est victoires (W), DÉFAITES (L), nuls (D).
+        wins: int(r.W), draws: int(r.D), losses: int(r.L), forfeits: null,
+        goalsFor: int(r['G+']), goalsAgainst: int(r['G-']), points: int(r.PTS), form: [],
+      }))
+      .sort((a, b) => (a.position ?? 99) - (b.position ?? 99));
+    const games = res
+      .map((r) => {
+        const date = isoDate(r.DATE);
+        const hs = int(r.RH);
+        const as = int(r.RA);
+        const scored = hs != null && as != null;
+        let status = scored ? 'joue' : 'prevu';
+        let forfeit = null;
+        if (r.STATUS === 'PP') status = 'remis';
+        if (r.STATUS === 'F1' || r.STATUS === 'F2') {
+          status = 'forfait';
+          forfeit = r.STATUS === 'F2' ? 'both' : scored ? (hs < as ? 'home' : 'away') : null;
+        }
+        const home = teamId(def.code, r.HOME);
+        const away = teamId(def.code, r.AWAY);
+        return {
+          id: stableId(2000000000, `${def.code}|${date}|${r.HOME.toLowerCase()}|${r.AWAY.toLowerCase()}`),
+          ref: `RBFA ${def.short} J${r.MD}`, week: int(r.MD), round: r.MD || null, date, time: r.HOUR || null,
+          status, forfeit, home, away, hs: status === 'remis' ? null : hs, as: status === 'remis' ? null : as, venue: null,
+        };
+      })
+      .filter((g) => g.date)
+      .sort(byDateTime);
+    series.push({
+      id: def.id, ref: def.short, short: def.short, name: def.name, division: def.name,
+      competitionId: 990, competition: 'Championnat national (RBFA)', kind: 'championnat',
+      rankingUpdatedAt: ranking.length ? now : null, calendarUpdatedAt: now, ranking, games,
+    });
+  }
+  return { id: 'nat', name: 'Nationale', updatedAt: now, teams, venues: {}, series };
+}
+
+/** Télécharge les deux fichiers et construit la province nat. Lève une erreur en cas de problème. */
+export async function fetchNational(now, fetchImpl = fetch) {
+  const get = async (url) => {
+    const r = await fetchImpl(url, { headers: { 'user-agent': 'futsal-scores (application gratuite Futsal BE)' } });
+    if (!r.ok) throw new Error(`${url} : ${r.status}`);
+    return Buffer.from(await r.arrayBuffer());
+  };
+  const results = parseCsv(unzipFirst(await get(RBFA_FILES.results)));
+  const rankings = parseCsv(unzipFirst(await get(RBFA_FILES.rankings)));
+  const nat = buildNational(results, rankings, now);
+  const nGames = nat.series.reduce((n, s) => n + s.games.length, 0);
+  if (!nat.series.length || nGames === 0) throw new Error('fichiers RBFA vides');
+  return nat;
+}
