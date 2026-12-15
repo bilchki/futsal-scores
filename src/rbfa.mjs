@@ -74,7 +74,7 @@ const byDateTime = (a, b) => `${a.date ?? '9999'} ${a.time ?? ''}`.localeCompare
  * @param results lignes du CSV « calendrier et résultats » (DIV, DATE, HOUR, HOME, AWAY, RH, RA, STATUS, MD…)
  * @param rankings lignes du CSV « classements » (DIV, POS, TEAM, M, W, L, D, G+, G-, PTS, PER)
  */
-export function buildNational(results, rankings, now) {
+export function buildNational(results, rankings, now, homes = { teams: {} }) {
   const teams = {};
   const teamId = (code, name) => {
     const id = stableId(1000000000, `${code}|${name.toLowerCase()}`);
@@ -112,7 +112,9 @@ export function buildNational(results, rankings, now) {
         return {
           id: stableId(2000000000, `${def.code}|${date}|${r.HOME.toLowerCase()}|${r.AWAY.toLowerCase()}`),
           ref: `RBFA ${def.short} J${r.MD}`, week: int(r.MD), round: r.MD || null, date, time: r.HOUR || null,
-          status, forfeit, home, away, hs: status === 'remis' ? null : hs, as: status === 'remis' ? null : as, venue: null,
+          status, forfeit, home, away, hs: status === 'remis' ? null : hs, as: status === 'remis' ? null : as,
+          // Salle : celle où l'équipe reçoit d'habitude (liste tenue à la main), sinon inconnue.
+          venue: homes.teams?.[`${def.code}|${r.HOME}`] ?? null,
         };
       })
       .filter((g) => g.date)
@@ -127,7 +129,7 @@ export function buildNational(results, rankings, now) {
 }
 
 /** Télécharge les deux fichiers et construit la province nat. Lève une erreur en cas de problème. */
-export async function fetchNational(now, fetchImpl = fetch) {
+export async function fetchNational(now, homes, fetchImpl = fetch) {
   const get = async (url) => {
     const r = await fetchImpl(url, { headers: { 'user-agent': 'futsal-scores (application gratuite Futsal BE)' } });
     if (!r.ok) throw new Error(`${url} : ${r.status}`);
@@ -135,7 +137,7 @@ export async function fetchNational(now, fetchImpl = fetch) {
   };
   const results = parseCsv(unzipFirst(await get(RBFA_FILES.results)));
   const rankings = parseCsv(unzipFirst(await get(RBFA_FILES.rankings)));
-  const nat = buildNational(results, rankings, now);
+  const nat = buildNational(results, rankings, now, homes);
   const nGames = nat.series.reduce((n, s) => n + s.games.length, 0);
   if (!nat.series.length || nGames === 0) throw new Error('fichiers RBFA vides');
   return nat;

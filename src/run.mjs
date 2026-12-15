@@ -97,7 +97,12 @@ async function addNational(d, prev) {
   if (process.env.NATIONALE !== '1') return;
   let nat = null;
   try {
-    nat = await fetchNational(d.updatedAt);
+    const homes = JSON.parse(fs.readFileSync(new URL('../data/salles-nationale.json', import.meta.url), 'utf8'));
+    nat = await fetchNational(d.updatedAt, homes);
+    // Nom et commune des salles : ceux de lffs.eu si la salle y est connue, sinon ceux de la liste.
+    const known = Object.assign({}, ...d.provinces.map((p) => p.venues ?? {}));
+    for (const s of nat.series) for (const g of s.games) if (g.venue && !nat.venues[g.venue]) nat.venues[g.venue] = { ...(homes.venues?.[g.venue] ?? known[g.venue] ?? { name: g.venue, city: null }) };
+    for (const v of Object.values(nat.venues)) delete v.geo;
     console.log(`nat: ${nat.series.length} séries, ${nat.series.reduce((n, s) => n + s.games.length, 0)} matchs (RBFA)`);
   } catch (e) {
     nat = (prev?.provinces ?? []).find((p) => p.id === 'nat') ?? null;

@@ -1,0 +1,7 @@
+{
+  "_info": "Salle habituelle des équipes nationales (les fichiers RBFA ne donnent pas les salles). Clé : « code de série RBFA|nom de l'équipe tel que dans le fichier RBFA ». Valeur : code de salle (celui de lffs.eu si la salle y est connue, sinon un code NAT-… décrit dans venues, avec sa position dans salles-geo.json). Ne mettre qu'une salle vérifiée.",
+  "teams": {
+    "1|FAL Soumagne": "SOUM"
+  },
+  "venues": {}
+}
