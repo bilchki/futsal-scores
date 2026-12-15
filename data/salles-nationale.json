@@ -1,7 +1,29 @@
 {
   "_info": "Salle habituelle des équipes nationales (les fichiers RBFA ne donnent pas les salles). Clé : « code de série RBFA|nom de l'équipe tel que dans le fichier RBFA ». Valeur : code de salle (celui de lffs.eu si la salle y est connue, sinon un code NAT-… décrit dans venues, avec sa position dans salles-geo.json). Ne mettre qu'une salle vérifiée.",
   "teams": {
-    "1|FAL Soumagne": "SOUM"
+    "1|FAL Soumagne": "SOUM",
+    "1|Futsal Topsport Antwerpen": "NAT-ROOI",
+    "1|ZVC PIBO Bilzen A": "NAT-KIMP",
+    "1|ROAM Hasselt": "NAT-ALVE",
+    "1|Racing Genk Futsal": "NAT-SPGP",
+    "1|UR SENSEI SUSHI ANDERLECHT": "BAYU"
   },
-  "venues": {}
+  "venues": {
+    "NAT-ROOI": {
+      "name": "Sporthal Het Rooi",
+      "city": "Berchem"
+    },
+    "NAT-KIMP": {
+      "name": "Sporthal De Kimpel",
+      "city": "Bilzen"
+    },
+    "NAT-ALVE": {
+      "name": "Sporthal Alverberg",
+      "city": "Hasselt"
+    },
+    "NAT-SPGP": {
+      "name": "Sporthal SportinGenk Park",
+      "city": "Genk"
+    }
+  }
 }
