@@ -47,6 +47,13 @@ try {
   }
   const events = await rpc('robot_goal_tick', {});
   console.log(`Goal du mois : ${events.length ? JSON.stringify(events) : 'rien de nouveau'}.`);
+  // Vidéos des buts supprimés : effacées chez Cloudflare par le serveur (fonction Edge « goal »).
+  const purge = await fetch(`${NOTIFY_URL.replace(/\/$/, '')}/functions/v1/goal`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', apikey: NOTIFY_APIKEY },
+    body: JSON.stringify({ action: 'purge', key: NOTIFY_KEY }),
+  }).then((r) => r.json());
+  if (purge.deleted) console.log(`Goal du mois : ${purge.deleted} vidéo(s) effacée(s).`);
 } catch (e) {
   console.log(`Goal du mois : échec (${e.message}).`);
 }
