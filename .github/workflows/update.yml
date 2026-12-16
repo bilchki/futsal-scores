@@ -5,8 +5,8 @@ on:
     # Un signal toutes les 30 minutes (à :07 et :37, jamais « pile » : GitHub retarde ou saute plus souvent ces horaires-là).
     # L'horloge Supabase envoie aussi un signal à :03 et :33 (entrée « auto »), car GitHub saute parfois ses horaires.
     # Le robot ne visite lffs.eu que si c'est utile (voir src/gate.mjs) :
-    #  - un match a commencé il y a moins de 4 h sans score → si les données ont plus de 25 min ;
-    #  - un match d'il y a 4 à 36 h toujours sans score, entre 8 h et 23 h → si elles ont plus de 2 h ;
+    #  - un match a commencé il y a 1 h à 5 h sans score → si les données ont plus de 25 min ;
+    #  - un match d'il y a 5 à 36 h toujours sans score, entre 8 h et 23 h → si elles ont plus de 2 h ;
     #  - sinon → seulement si elles ont plus de 14 h.
     - cron: '7,37 * * * *'
   workflow_dispatch:
