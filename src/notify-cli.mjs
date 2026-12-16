@@ -1,6 +1,6 @@
 /**
  * Envoi des notifications préparées par le relevé (fichier d'événements), après la publication des données,
- * et ménage de la base (robot_cleanup).
+ * ménage de la base (robot_cleanup) et Goal du mois (matchs récents, passage des manches).
  *   NOTIFY_URL     adresse du projet Supabase qui garde les abonnements (https://xxxx.supabase.co)
  *   NOTIFY_APIKEY  clé publique (« publishable ») de ce projet : pas un secret, la même que dans l'app
  *   NOTIFY_KEY     clé secrète du robot (seule son empreinte est dans la base)
@@ -8,6 +8,7 @@
  * Sans NOTIFY_URL / NOTIFY_KEY : rien n'est envoyé (service pas encore en ligne).
  */
 import fs from 'node:fs';
+import { buildGoalMatches } from './goal.mjs';
 import { buildMessages, sendAll } from './notify.mjs';
 
 const file = process.argv[2] ?? 'notif/events.json';
@@ -33,6 +34,21 @@ try {
   console.log(`Ménage : ${n.annonces} annonce(s) et ${n.abonnements} abonnement(s) effacés.`);
 } catch (e) {
   console.log(`Ménage : échec (${e.message}).`);
+}
+
+// Goal du mois : matchs joués récemment (pour choisir le match d'un but), puis passage des manches.
+// Un échec ne bloque pas les notifications.
+try {
+  const dataFile = process.env.DATA_FILE ?? 'public/donnees.json';
+  if (fs.existsSync(dataFile)) {
+    const rows = buildGoalMatches(JSON.parse(fs.readFileSync(dataFile, 'utf8')));
+    for (let i = 0; i < rows.length; i += 1000) await rpc('robot_sync_goal_matches', { p_rows: rows.slice(i, i + 1000) });
+    console.log(`Goal du mois : ${rows.length} matchs récents envoyés.`);
+  }
+  const events = await rpc('robot_goal_tick', {});
+  console.log(`Goal du mois : ${events.length ? JSON.stringify(events) : 'rien de nouveau'}.`);
+} catch (e) {
+  console.log(`Goal du mois : échec (${e.message}).`);
 }
 
 if (!fs.existsSync(file)) {

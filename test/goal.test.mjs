@@ -1,0 +1,33 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { buildGoalMatches } from '../src/goal.mjs';
+
+const game = (id, date, extra = {}) => ({ id, date, status: 'joue', forfeit: null, home: 1, away: 2, ...extra });
+const DATA = {
+  provinces: [
+    {
+      id: 'nat', name: 'Nationale', teams: { 1: { name: 'Équipe Un' }, 2: { name: 'Équipe Deux' } },
+      series: [
+        { name: 'Division 1', kind: 'championnat', games: [game(10, '2026-12-13'), game(11, '2026-12-20', { status: 'prevu' })] },
+        { name: 'Division 2B', kind: 'championnat', games: [game(12, '2026-12-12', { forfeit: 'home' }), game(13, '2026-12-12')] },
+        { name: 'U21 Division 1', kind: 'championnat', games: [game(14, '2026-12-12')] },
+        { name: 'Division 1 Dames', kind: 'championnat', games: [game(15, '2026-12-12')] },
+      ],
+    },
+    {
+      id: 'bbw', name: 'Bruxelles - Brabant wallon', teams: { 1: { short: 'Club A' }, 2: { name: 'Club B' } },
+      series: [{ name: 'P1', kind: 'championnat', games: [game(20, '2026-12-11'), game(21, '2026-09-01')] }],
+    },
+  ],
+};
+
+test('matchs joués des 75 derniers jours, D1/D2 nationales en priorité', () => {
+  const rows = buildGoalMatches(DATA, new Date('2026-12-16T20:00:00Z'));
+  assert.deepEqual(rows, [
+    { id: 'nat:10', played_on: '2026-12-13', home: 'Équipe Un', away: 'Équipe Deux', division: 'Division 1', tier: 1 },
+    { id: 'nat:13', played_on: '2026-12-12', home: 'Équipe Un', away: 'Équipe Deux', division: 'Division 2B', tier: 1 },
+    { id: 'nat:14', played_on: '2026-12-12', home: 'Équipe Un', away: 'Équipe Deux', division: 'U21 Division 1', tier: 2 },
+    { id: 'nat:15', played_on: '2026-12-12', home: 'Équipe Un', away: 'Équipe Deux', division: 'Division 1 Dames', tier: 2 },
+    { id: 'bbw:20', played_on: '2026-12-11', home: 'Club A', away: 'Club B', division: 'P1 · Bruxelles - Brabant wallon', tier: 2 },
+  ]);
+});
