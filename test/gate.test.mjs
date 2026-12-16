@@ -14,9 +14,12 @@ test('minutes depuis le coup d’envoi, heure de Bruxelles', () => {
   assert.equal(minutesSinceKickoff({ date: '2026-12-16' }, NOW), null);
 });
 
-test('match fini depuis peu sans score : relevé toutes les 25 min, à partir d’1 h après le coup d’envoi', () => {
-  assert.equal(decide(data([g('2026-12-16', '21:00')], 30), NOW).go, true);
+test('match fini depuis peu sans score : toutes les 15 min le soir, à partir d’1 h après le coup d’envoi', () => {
+  assert.equal(decide(data([g('2026-12-16', '21:00')], 13), NOW).go, true);
   assert.equal(decide(data([g('2026-12-16', '21:00')], 10), NOW).go, false);
+  // Après minuit : toutes les 30 min.
+  const late = new Date('2026-12-16T23:30:00Z');
+  assert.equal(decide({ ...data([g('2026-12-16', '22:00')], 0), updatedAt: new Date(late.getTime() - 20 * 60000).toISOString() }, late).need, 25);
   // Coup d’envoi à 22 h, il est 22 h 30 : le match se joue encore, pas de relevé.
   const r = decide(data([g('2026-12-16', '22:00')], 200), NOW);
   assert.equal(r.recent, 0);

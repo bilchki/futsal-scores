@@ -2,7 +2,7 @@
  * Faut-il relancer le relevé maintenant ? (passages automatiques seulement)
  * But : des scores à jour vite, sans visiter lffs.eu pour rien.
  *  - un match a commencé il y a 1 h à 5 h (un match de futsal dure environ 1 h) et n'a pas encore de score
- *    → relevé si les données ont plus de 25 min ;
+ *    → relevé si les données ont plus de 12 min entre 20 h et minuit (passage toutes les 15 min), 25 min sinon ;
  *  - un match d'il y a 5 à 36 h n'a toujours pas de score (la LFFS l'encode souvent le lendemain),
  *    entre 8 h et 23 h → relevé si les données ont plus de 2 h ;
  *  - sinon → seulement si les données ont plus de 14 h (calendrier, classements, rattrapage).
@@ -46,7 +46,7 @@ export function decide(data, now = new Date()) {
     }
   }
   const hour = Math.floor(brussels(now).minutes / 60);
-  const need = recent > 0 ? 25 : old > 0 && hour >= 8 && hour < 23 ? 120 : 840;
+  const need = recent > 0 ? (hour >= 20 ? 12 : 25) : old > 0 && hour >= 8 && hour < 23 ? 120 : 840;
   // Relevé « scores » (quelques pages) quand des matchs attendent leur score ; relevé complet
   // (toutes les séries, classements, calendrier) au moins une fois toutes les 20 h.
   const completeAge = data?.completeAt ? Math.floor((now.getTime() - Date.parse(data.completeAt)) / 60000) : Infinity;
