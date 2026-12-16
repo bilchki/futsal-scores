@@ -15,6 +15,7 @@ import { buildCalendars } from './agenda.mjs';
 import { detectEvents } from './notify.mjs';
 import { applyGeo, loadGeo } from './geo.mjs';
 import { fetchNational } from './rbfa.mjs';
+import { addScorers } from './buteurs.mjs';
 
 const OUT = process.env.OUT ?? 'public/donnees.json';
 
@@ -104,6 +105,8 @@ async function addNational(d, prev) {
     for (const s of nat.series) for (const g of s.games) if (g.venue && !nat.venues[g.venue]) nat.venues[g.venue] = { ...(homes.venues?.[g.venue] ?? known[g.venue] ?? { name: g.venue, city: null }) };
     for (const v of Object.values(nat.venues)) delete v.geo;
     console.log(`nat: ${nat.series.length} séries, ${nat.series.reduce((n, s) => n + s.games.length, 0)} matchs (RBFA)`);
+    // Meilleurs buteurs de la D1 (Futsal Belgium) : un échec garde le classement précédent.
+    await addScorers(nat, (prev?.provinces ?? []).find((p) => p.id === 'nat'), d.season, d.updatedAt);
   } catch (e) {
     nat = (prev?.provinces ?? []).find((p) => p.id === 'nat') ?? null;
     console.log(`nat: lecture RBFA impossible (${e.message}), version précédente ${nat ? 'conservée' : 'absente'}`);
