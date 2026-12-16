@@ -47,3 +47,22 @@ test('garde la version précédente de la même saison si la page est illisible'
   await addScorers(m, prev, '2026-2027', 'T', async () => ({ ok: false, status: 500 }));
   assert.equal(m.series[0].scorers.rows[0][1], 'Ancien');
 });
+
+test('ne relit pas la page sans nouveau score en D1 (moins de 12 h)', async () => {
+  const now = '2026-12-17T10:00:00Z';
+  const kept = { season: '2026-2027', updatedAt: '2026-12-17T06:00:00Z', rows: [[1, 'Gardé', [1], ['Equipe Alpha'], 3]] };
+  const prev = { series: [{ id: 99000, games: [{ id: 5, home: 1, away: null, hs: 2, as: 1 }], scorers: kept }] };
+  let calls = 0;
+  const fetchImpl = async () => (calls++, { ok: true, arrayBuffer: async () => enc(PAGE) });
+  const same = { teams: { 1: { name: 'Equipe Alpha' } }, series: [{ id: 99000, games: [{ id: 5, home: 1, away: null, hs: 2, as: 1 }, { id: 6, home: 1, away: null }] }] };
+  await addScorers(same, prev, '2026-2027', now, fetchImpl);
+  assert.equal(calls, 0);
+  assert.equal(same.series[0].scorers.rows[0][1], 'Gardé');
+  // Un nouveau score en D1 : la page est relue.
+  const fresh = { teams: { 1: { name: 'Equipe Alpha' } }, series: [{ id: 99000, games: [{ id: 5, home: 1, away: null, hs: 2, as: 1 }, { id: 6, home: 1, away: null, hs: 4, as: 0 }] }] };
+  await addScorers(fresh, prev, '2026-2027', now, fetchImpl);
+  assert.equal(calls, 1);
+  // Classement gardé de plus de 12 h : relu aussi.
+  await addScorers(same, prev, '2026-2027', '2026-12-17T19:00:00Z', fetchImpl);
+  assert.equal(calls, 2);
+});

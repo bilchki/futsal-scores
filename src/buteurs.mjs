@@ -1,6 +1,7 @@
 /**
  * Meilleurs buteurs de la Division 1 nationale, repris de la page publique de Futsal Belgium
- * (futsalbelgium.com, « Topschutters »). Une seule page lue par relevé, comme un visiteur.
+ * (futsalbelgium.com, « Topschutters »). Une seule page lue, et seulement après un nouveau score en D1
+ * (ou si le classement gardé a plus de 12 h), comme un visiteur.
  * Seuls le nom du joueur, son équipe et son nombre de buts sont repris.
  * Le résultat est rangé dans la série D1 de la « province » nat : serie.scorers.
  */
@@ -77,8 +78,19 @@ export async function addScorers(nat, prevNat, season, now, fetchImpl = fetch) {
   // Le classement précédent n'est gardé que pour la même saison (il disparaît en fin de saison).
   const old = prevNat?.series?.find((s) => s.id === D1_SERIES_ID)?.scorers ?? null;
   const previous = old?.season === season ? old : null;
+  // Ménager futsalbelgium.com : la page n'est relue que si un match de D1 vient de recevoir son score,
+  // ou si le classement gardé a plus de 12 heures.
+  const prevD1 = prevNat?.series?.find((s) => s.id === D1_SERIES_ID);
+  const scoredBefore = new Set((prevD1?.games ?? []).filter((g) => g.hs != null).map((g) => g.id));
+  const newScore = d1.games.some((g) => g.hs != null && !scoredBefore.has(g.id));
+  const ageH = previous?.updatedAt ? (Date.parse(now) - Date.parse(previous.updatedAt)) / 3600000 : Infinity;
+  if (previous && !newScore && ageH < 12) {
+    d1.scorers = previous;
+    console.log('buteurs D1 : aucun nouveau score en D1, page non relue');
+    return;
+  }
   try {
-    const r = await fetchImpl(PRINT_PAGE(season), { headers: { 'user-agent': 'Mozilla/5.0 (futsal-scores; releve une fois par passage)' }, signal: AbortSignal.timeout(30000) });
+    const r = await fetchImpl(PRINT_PAGE(season), { headers: { 'user-agent': 'Mozilla/5.0 (futsal-scores; releve apres les matchs de D1)' }, signal: AbortSignal.timeout(30000) });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const html = new TextDecoder('latin1').decode(await r.arrayBuffer());
     const parsed = parseScorers(html);
