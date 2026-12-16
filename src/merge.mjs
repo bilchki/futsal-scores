@@ -23,7 +23,7 @@ const byDateTime = (a, b) => `${a.date ?? '9999'} ${a.time ?? ''}`.localeCompare
  * @param captured { [provinceId]: { ok, series: raw[], weekGames: raw[], rankings: {serieId: raw[]}, fullGames: {serieId: raw[]} } }
  * @param now date ISO de la mise à jour
  */
-export function merge(previous, captured, now) {
+export function merge(previous, captured, now, { complete = true } = {}) {
   const report = [];
   const usable = previous?.version === FORMAT_VERSION ? previous : null;
   const prevProv = new Map((usable?.provinces ?? []).map((p) => [p.id, expandProvince(p)]));
@@ -32,6 +32,11 @@ export function merge(previous, captured, now) {
   for (const def of PROVINCES) {
     const cap = captured[def.id];
     const old = prevProv.get(def.id);
+    if (cap?.skipped) {
+      if (old) provinces.push(compactProvince(old));
+      report.push(`${def.id}: aucun match en attente de score, inchangé`);
+      continue;
+    }
     if (!cap || !cap.ok || !Array.isArray(cap.series) || cap.series.length === 0) {
       if (old) provinces.push(compactProvince(old));
       report.push(`${def.id}: lecture impossible, version précédente conservée${old ? '' : ' (aucune)'}`);
@@ -69,6 +74,8 @@ export function merge(previous, captured, now) {
   const data = {
     version: FORMAT_VERSION,
     updatedAt: now,
+    // Dernier relevé complet (toutes les séries) : le robot en refait un au moins toutes les 20 h.
+    completeAt: complete ? now : (usable?.completeAt ?? null),
     season: '2026-2027',
     source: { label: 'Données publiques de lffs.eu', url: 'https://www.lffs.eu/' },
     notice: 'Application indépendante, non affiliée à la LFFS. Vérifiez les informations importantes sur lffs.eu.',

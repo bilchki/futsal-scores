@@ -50,3 +50,37 @@ test('matchs remis, forfaits et anciens matchs sans score ne déclenchent rien',
 test('pas de données publiées : relevé', () => {
   assert.equal(decide(null, NOW).go, true);
 });
+
+import { pendingByProvince } from '../src/gate.mjs';
+import { merge } from '../src/merge.mjs';
+
+test('mode « scores » si des matchs attendent et que le dernier relevé complet a moins de 20 h', () => {
+  const d = data([g('2026-12-16', '21:00')], 30);
+  assert.equal(decide({ ...d, completeAt: new Date(NOW.getTime() - 3 * 3600000).toISOString() }, NOW).mode, 'scores');
+  assert.equal(decide({ ...d, completeAt: new Date(NOW.getTime() - 21 * 3600000).toISOString() }, NOW).mode, 'complet');
+  assert.equal(decide(d, NOW).mode, 'complet'); // jamais de relevé complet connu
+  assert.equal(decide({ ...data([], 900), completeAt: NOW.toISOString() }, NOW).mode, 'complet');
+});
+
+test('provinces à relire : matchs terminés sans score, hors national', () => {
+  const d = {
+    provinces: [
+      { id: 'nat', series: [{ games: [{ id: 1, ...g('2026-12-16', '20:00') }] }] },
+      { id: 'bbw', series: [{ games: [{ id: 2, ...g('2026-12-16', '20:00') }, { id: 3, ...g('2026-12-16', '22:00') }, { id: 4, ...g('2026-12-16', '20:00', 'joue', 3) }] }] },
+      { id: 'namur', series: [{ games: [{ id: 5, ...g('2026-12-16', '20:00', 'joue', 1) }] }] },
+    ],
+  };
+  const p = pendingByProvince(d, NOW);
+  assert.deepEqual(Object.keys(p), ['bbw']);
+  assert.deepEqual([...p.bbw], [2]);
+});
+
+test('fusion : province sautée gardée telle quelle, date du dernier relevé complet conservée', () => {
+  const first = merge(null, { bbw: { ok: true, series: [{ id: 7, name: 'P1', short_name: 'P1' }], weekGames: [{ id: 70, serie_id: 7, date: '2026-12-16', time: '20:00:00', home_team_id: 1, away_team_id: 2 }], rankings: {}, fullGames: {} } }, 'T1');
+  assert.equal(first.data.completeAt, 'T1');
+  const second = merge(first.data, { bbw: { skipped: true } }, 'T2', { complete: false });
+  assert.equal(second.data.completeAt, 'T1');
+  assert.equal(second.data.updatedAt, 'T2');
+  assert.deepEqual(second.data.provinces.find((p) => p.id === 'bbw'), first.data.provinces.find((p) => p.id === 'bbw'));
+  assert.match(second.report.join('\n'), /bbw: aucun match en attente de score, inchangé/);
+});

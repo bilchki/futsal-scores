@@ -16,6 +16,7 @@ import { detectEvents } from './notify.mjs';
 import { applyGeo, loadGeo } from './geo.mjs';
 import { fetchNational } from './rbfa.mjs';
 import { addScorers } from './buteurs.mjs';
+import { pendingByProvince } from './gate.mjs';
 
 const OUT = process.env.OUT ?? 'public/donnees.json';
 
@@ -51,13 +52,16 @@ if (process.env.REBUILD_ONLY === '1') {
   process.exit(0);
 }
 const firstRun = previous?.version !== FORMAT_VERSION;
-const full = process.env.FULL === '1' || firstRun || (weekday === 'Mon' && hour < 12);
+// MODE=scores (décidé par src/gate.mjs) : seulement les provinces avec un match terminé sans score.
+const scoresOnly = process.env.MODE === 'scores' && !firstRun && !!previous?.completeAt;
+const plan = scoresOnly ? pendingByProvince(previous) : null;
+const full = !scoresOnly && (process.env.FULL === '1' || firstRun || (weekday === 'Mon' && hour < 12));
 const only = process.env.ONLY ? process.env.ONLY.split(',') : null;
 const limit = Number(process.env.LIMIT ?? 0);
-console.log(`Passage ${full ? 'COMPLET' : 'rapide'} — ${only ? only.join(',') : 'toutes les provinces'}${limit ? `, ${limit} séries max` : ''}`);
+console.log(`Passage ${scoresOnly ? `SCORES (${Object.keys(plan).join(',') || 'aucune province lffs.eu'})` : full ? 'COMPLET' : 'rapide'} — ${only ? only.join(',') : 'toutes les provinces'}${limit ? `, ${limit} séries max` : ''}`);
 
-const captured = await scrapeAll({ full, only, limit });
-const { data, report } = merge(previous, captured, new Date().toISOString());
+const captured = await scrapeAll({ full, only, limit, plan });
+const { data, report } = merge(previous, captured, new Date().toISOString(), { complete: !scoresOnly });
 await addNational(data, previous);
 console.log(report.join('\n'));
 const problems = validate(data, previous);

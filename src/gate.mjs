@@ -28,7 +28,7 @@ export function minutesSinceKickoff(g, now) {
   return days * 1440 + b.minutes - (h * 60 + m);
 }
 
-const waiting = (g) => (g.status === 'prevu' || g.status === 'a-confirmer') && g.hs == null && g.as == null;
+export const waiting = (g) => (g.status === 'prevu' || g.status === 'a-confirmer') && g.hs == null && g.as == null;
 
 export function decide(data, now = new Date()) {
   const age = data?.updatedAt ? Math.floor((now.getTime() - Date.parse(data.updatedAt)) / 60000) : Infinity;
@@ -47,7 +47,28 @@ export function decide(data, now = new Date()) {
   }
   const hour = Math.floor(brussels(now).minutes / 60);
   const need = recent > 0 ? 25 : old > 0 && hour >= 8 && hour < 23 ? 120 : 840;
-  return { go: age >= need, age, need, recent, old };
+  // Relevé « scores » (quelques pages) quand des matchs attendent leur score ; relevé complet
+  // (toutes les séries, classements, calendrier) au moins une fois toutes les 20 h.
+  const completeAge = data?.completeAt ? Math.floor((now.getTime() - Date.parse(data.completeAt)) / 60000) : Infinity;
+  const mode = need < 840 && completeAge < 20 * 60 ? 'scores' : 'complet';
+  return { go: age >= need, age, need, recent, old, mode };
+}
+
+/** Matchs terminés (1 à 36 h après le coup d'envoi) sans score, par province lffs.eu : { bbw: Set(ids) }. */
+export function pendingByProvince(data, now = new Date()) {
+  const out = {};
+  for (const p of data?.provinces ?? []) {
+    if (p.id === 'nat') continue;
+    for (const s of p.series ?? []) {
+      for (const g of s.games ?? []) {
+        if (!waiting(g)) continue;
+        const since = minutesSinceKickoff(g, now);
+        if (since == null || since < 60 || since >= 36 * 60) continue;
+        (out[p.id] ??= new Set()).add(g.id);
+      }
+    }
+  }
+  return out;
 }
 
 // Utilisation : node src/gate.mjs < donnees.json  → écrit go=true|false et une ligne d'explication.
@@ -61,7 +82,8 @@ if (import.meta.url === `file://${process.argv[1]?.replace(/\\/g, '/').replace(/
       /* pas de données publiées : on relève */
     }
     const r = decide(data);
-    console.log(`Données de il y a ${r.age} min · matchs en attente de score : ${r.recent} récents, ${r.old} plus anciens · seuil ${r.need} min → ${r.go ? 'relevé' : 'rien à faire'}`);
+    console.log(`Données de il y a ${r.age} min · matchs en attente de score : ${r.recent} récents, ${r.old} plus anciens · seuil ${r.need} min → ${r.go ? `relevé ${r.mode}` : 'rien à faire'}`);
     console.log(`go=${r.go}`);
+    console.log(`mode=${r.mode}`);
   });
 }

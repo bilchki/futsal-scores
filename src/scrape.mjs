@@ -6,9 +6,14 @@
  * - Aucune requête directe vers les serveurs de données : seule la page fait ses requêtes.
  * - Au moins 10 secondes entre deux actions (délai demandé par robots.txt de lffs.eu).
  * - Rien n'est écrit sur disque ici : les données brutes passent directement au nettoyage.
+ * - Relevé « scores » (plan) : seulement les provinces qui ont un match terminé sans score ;
+ *   la page de la province donne déjà les matchs de la semaine avec leurs scores. On ne rouvre
+ *   que la semaine précédente si un match attendu n'y est pas, et le classement des séries
+ *   où un score vient d'arriver.
  */
 import { chromium } from 'playwright';
 import { PROVINCES } from './merge.mjs';
+import { cleanGame } from './sanitize.mjs';
 
 const SITE = 'https://www.lffs.eu';
 const DELAY_MS = Number(process.env.DELAY_MS ?? 10_000);
@@ -47,7 +52,7 @@ function makeWaiter(page) {
   };
 }
 
-async function scrapeProvince(browser, def, { full, limit }) {
+async function scrapeProvince(browser, def, { full, limit, pending = null }) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, userAgent: USER_AGENT });
   const w = makeWaiter(page);
   const out = { ok: false, series: [], weekGames: [], rankings: {}, fullGames: {} };
@@ -71,8 +76,9 @@ async function scrapeProvince(browser, def, { full, limit }) {
 
     const root = page.locator('#bps-multi-competition-games-sc');
 
-    // Semaine précédente (scores encodés tard)
-    try {
+    // Semaine précédente (scores encodés tard). En relevé « scores » : seulement si un match attendu manque.
+    const missing = pending ? [...pending].filter((id) => !out.weekGames.some((g) => Number(g.id) === id)) : null;
+    if (!missing || missing.length) try {
       const head = (await root.innerText()).match(/Semaine (\d+) - Du/);
       if (head) {
         await polite();
@@ -101,7 +107,13 @@ async function scrapeProvince(browser, def, { full, limit }) {
     }
     if (!serieSelect) throw new Error('menu « Par série » introuvable');
 
-    const todo = limit ? out.series.slice(0, limit) : out.series;
+    // Relevé « scores » : classement seulement des séries où un match attendu a changé (score, forfait, remise).
+    let todo = limit ? out.series.slice(0, limit) : out.series;
+    if (pending) {
+      const changed = new Set(out.weekGames.filter((g) => pending.has(Number(g.id)) && cleanGame(g).status !== 'prevu').map((g) => Number(g.serie_id)));
+      todo = out.series.filter((s) => changed.has(Number(s.id)));
+      log(`${def.id}: ${pending.size} match(s) attendu(s), ${changed.size} série(s) à mettre à jour`);
+    }
     for (const s of todo) {
       const name = String(s.name).trim();
       try {
@@ -143,13 +155,17 @@ async function scrapeProvince(browser, def, { full, limit }) {
   return out;
 }
 
-export async function scrapeAll({ full = false, only = null, limit = 0 } = {}) {
+export async function scrapeAll({ full = false, only = null, limit = 0, plan = null } = {}) {
   const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || undefined });
   const captured = {};
   try {
     for (const def of PROVINCES) {
       if (only && !only.includes(def.id)) continue;
-      captured[def.id] = await scrapeProvince(browser, def, { full, limit });
+      if (plan && !plan[def.id]) {
+        captured[def.id] = { skipped: true };
+        continue;
+      }
+      captured[def.id] = await scrapeProvince(browser, def, { full: plan ? false : full, limit, pending: plan?.[def.id] ?? null });
       await sleep(DELAY_MS);
     }
   } finally {

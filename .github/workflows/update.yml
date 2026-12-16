@@ -54,7 +54,7 @@ jobs:
           else
             echo "Déclencheur : $s"
             { curl -fsS "https://bilchki.github.io/futsal-scores/donnees.json" || true; } | node src/gate.mjs | tee gate.txt
-            grep '^go=' gate.txt >> "$GITHUB_OUTPUT"
+            grep -E '^(go|mode)=' gate.txt >> "$GITHUB_OUTPUT"
           fi
 
       - uses: actions/setup-node@v4
@@ -78,6 +78,8 @@ jobs:
         env:
           FULL: ${{ inputs.full && '1' || '' }}
           REBUILD_ONLY: ${{ inputs.rebuild_only && '1' || '' }}
+          # « scores » : seulement les provinces avec un match terminé sans score (voir src/gate.mjs).
+          MODE: ${{ steps.gate.outputs.mode }}
           # Futsal national (fichiers RBFA) : activé par la variable du dépôt NATIONALE=1.
           NATIONALE: ${{ vars.NATIONALE }}
           PREVIOUS_URL: https://bilchki.github.io/futsal-scores/donnees.json
