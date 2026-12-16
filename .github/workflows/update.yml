@@ -11,6 +11,10 @@ on:
     - cron: '7,37 * * * *'
   workflow_dispatch:
     inputs:
+      auto:
+        description: "Signal de l'horloge Supabase : mêmes règles qu'un passage programmé"
+        type: boolean
+        default: false
       full:
         description: 'Relire aussi le calendrier complet de chaque série'
         type: boolean
@@ -42,6 +46,7 @@ jobs:
         run: |
           offset=$(TZ=Europe/Brussels date +%z)   # +0100 hiver, +0200 été
           s="${{ github.event.schedule }}"
+          [ "${{ inputs.auto }}" = "true" ] && s="horloge Supabase"
           go=true
           if [ -n "$s" ]; then
             hm=$(TZ=Europe/Brussels date +%H%M); dow=$(TZ=Europe/Brussels date +%u)   # 6 = samedi, 7 = dimanche
