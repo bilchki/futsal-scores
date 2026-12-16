@@ -2,16 +2,13 @@ name: Mise à jour des scores
 
 on:
   schedule:
-    # Trois fois le soir, heure de Bruxelles : 21h05, 22h05 et 00h05 (5 minutes après l'heure pile :
-    # GitHub retarde ou saute plus souvent les horaires « pile »).
-    # GitHub ne connaît que l'heure UTC : le job garde seulement les horaires qui tombent juste
-    # selon l'heure d'hiver (UTC+1) ou d'été (UTC+2).
-    - cron: '5 19 * * *'   # été : 21h05
-    - cron: '5 20 * * *'   # hiver : 21h05 — été : 22h05 (toujours bon)
-    - cron: '5 21 * * *'   # hiver : 22h05
-    - cron: '5 22 * * *'   # été : 00h05
-    - cron: '5 23 * * *'   # hiver : 00h05
-    - cron: '17 10 * * *'  # rattrapage : seulement si les données ont plus de 14 h (horaire sauté par GitHub)
+    # Toutes les 30 minutes (à :07 et :37, jamais « pile » : GitHub retarde ou saute plus souvent ces horaires-là).
+    # GitHub saute parfois des horaires le soir : avec un passage toutes les 30 minutes, le suivant rattrape.
+    # Le job décide lui-même s'il travaille (heure de Bruxelles, été comme hiver) :
+    #  - le soir, tous les jours de 21 h à 1 h 30 : si les données ont plus de 25 minutes (donc un relevé toutes les 30 à 60 minutes) ;
+    #  - le samedi et le dimanche de 13 h à 21 h : idem (matchs de l'après-midi) ;
+    #  - le reste du temps : seulement si les données ont plus de 14 heures (rattrapage).
+    - cron: '7,37 * * * *'
   workflow_dispatch:
     inputs:
       full:
@@ -46,16 +43,15 @@ jobs:
           offset=$(TZ=Europe/Brussels date +%z)   # +0100 hiver, +0200 été
           s="${{ github.event.schedule }}"
           go=true
-          case "$s" in
-            "5 20 * * *") ;;
-            "5 21 * * *"|"5 23 * * *") [ "$offset" = "+0100" ] || go=false ;;
-            "5 19 * * *"|"5 22 * * *") [ "$offset" = "+0200" ] || go=false ;;
-            "17 10 * * *")
-              last=$(curl -fsS "https://bilchki.github.io/futsal-scores/donnees.json" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{try{console.log(JSON.parse(s).updatedAt)}catch{console.log('')}})" || true)
-              age=$(node -e "const t=Date.parse(process.argv[1]);console.log(Number.isNaN(t)?999:Math.floor((Date.now()-t)/3600000))" "$last")
-              echo "Dernière publication : $last ($age h)"
-              [ "$age" -ge 14 ] || go=false ;;
-          esac
+          if [ -n "$s" ]; then
+            hm=$(TZ=Europe/Brussels date +%H%M); dow=$(TZ=Europe/Brussels date +%u)   # 6 = samedi, 7 = dimanche
+            h=$((10#$hm))
+            last=$(curl -fsS "https://bilchki.github.io/futsal-scores/donnees.json" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{try{console.log(JSON.parse(s).updatedAt)}catch{console.log('')}})" || true)
+            age=$(node -e "const t=Date.parse(process.argv[1]);console.log(Number.isNaN(t)?99999:Math.floor((Date.now()-t)/60000))" "$last")
+            if [ "$h" -ge 2100 ] || [ "$h" -le 130 ] || { [ "$dow" -ge 6 ] && [ "$h" -ge 1300 ]; }; then need=25; else need=840; fi
+            [ "$age" -ge "$need" ] || go=false
+            echo "Dernière publication : $last (il y a $age min, seuil $need min)"
+          fi
           echo "go=$go" >> "$GITHUB_OUTPUT"
           echo "Déclencheur: ${s:-manuel} — décalage Bruxelles $offset — lancer: $go"
 
