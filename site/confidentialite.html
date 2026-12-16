@@ -25,6 +25,7 @@ Contact : <a href="mailto:contact@nelvaapp.be">contact@nelvaapp.be</a></p>
 <li>Sans rien activer, l'application fonctionne <strong>sans compte</strong> : vos équipes suivies et vos préférences restent sur votre téléphone.</li>
 <li>Si vous activez les <strong>notifications</strong>, un identifiant de notification et la liste de vos équipes sont gardés pour vous prévenir, sans votre nom ni votre e-mail.</li>
 <li>Si vous utilisez la <strong>Communauté</strong> (annonces), vous créez un compte avec votre adresse e-mail, et ce que vous publiez est visible des autres utilisateurs.</li>
+<li>Si vous participez au <strong>Goal du mois</strong>, la vidéo de but que vous proposez est vérifiée puis, une fois validée, visible par tous ; vos votes ne sont jamais montrés à personne.</li>
 <li>L'application ne demande <strong>pas</strong> votre position.</li>
 </ul>
 </div>
@@ -64,15 +65,28 @@ Contact : <a href="mailto:contact@nelvaapp.be">contact@nelvaapp.be</a></p>
 <p>Ne mettez dans une annonce que ce que vous acceptez de montrer aux autres utilisateurs.</p>
 <p><strong>Supprimer son compte :</strong> dans l'application, « Mon compte Communauté » › « Supprimer mon compte ». Le compte, vos annonces, vos signalements et vos blocages sont alors effacés immédiatement.</p>
 
-<h3>6. Carte des matchs</h3>
+<h3>6. Goal du mois : vidéos de buts et votes (si vous l'utilisez)</h3>
+<p>Regarder les buts ne demande pas de compte. Pour <strong>proposer un but</strong>, <strong>voter</strong> ou <strong>signaler</strong> une vidéo, il faut le compte de la Communauté (adresse e-mail). L'application n'accède à vos vidéos ou à la caméra que lorsque vous choisissez ou filmez un but, et n'envoie que la vidéo choisie.</p>
+<table>
+<tr><th>Donnée</th><th>Qui la voit</th><th>Durée</th></tr>
+<tr><td>La <strong>vidéo</strong> du but (30 secondes maximum), le <strong>nom du buteur</strong>, le match choisi (équipes, division, date) et la date d'envoi</td><td>Avant validation : seulement vous et la modération. Une fois validée : tous les utilisateurs de l'application</td><td>Vidéo refusée : effacée 30 jours après la décision. Vidéo jouée au tournoi : effacée un mois après la fin du tournoi, sauf celle du <strong>vainqueur</strong>, gardée pour le palmarès et la vitrine de l'accueil. Tout est effacé avec votre compte</td></tr>
+<tr><td>Votre confirmation d'avoir le droit de partager la vidéo et l'accord des personnes filmées (date)</td><td>Personne d'autre que l'éditeur</td><td>Comme la vidéo</td></tr>
+<tr><td>Vos <strong>votes</strong> (but choisi, semaine, date)</td><td>Personne : seul le nombre total de votes de chaque but est affiché</td><td>Effacés un mois après la fin du tournoi, ou avec votre compte</td></tr>
+<tr><td>Une <strong>empreinte</strong> du fichier vidéo (suite de chiffres calculée à partir du fichier, qui ne permet pas de revoir la vidéo)</td><td>Personne d'autre que l'éditeur</td><td>Comme la vidéo</td></tr>
+</table>
+<p><strong>But :</strong> organiser le tournoi mensuel, garantir un vote par compte et par semaine et repérer la triche (votes en masse depuis des comptes récents, adresses e-mail jetables, même vidéo envoyée deux fois), et modérer les vidéos (chaque vidéo est regardée avant publication ; une vidéo signalée 3 fois est masquée). <strong>Base :</strong> l'exécution du service que vous demandez, et l'intérêt légitime d'un vote équitable et d'une Communauté sûre.</p>
+<p><strong>Personnes filmées :</strong> ne proposez une vidéo que si vous en avez le droit et si les personnes qu'on y voit sont d'accord (pour un mineur, ses parents). Toute personne qui apparaît dans une vidéo peut en demander le <strong>retrait</strong> à l'adresse de contact ci-dessus, même si elle n'a pas de compte : la vidéo est retirée dans les meilleurs délais.</p>
+
+<h3>7. Carte des matchs</h3>
 <p>La carte utilise Apple Plans sur iPhone et iPad, et Google Maps sur Android. Le fournisseur de la carte reçoit les zones de carte affichées et des informations techniques. L'application n'active pas la localisation.</p>
 
-<h3>7. Partage et liens</h3>
+<h3>8. Partage et liens</h3>
 <p>Quand vous partagez un visuel ou ouvrez un itinéraire, un lien officiel, un calendrier ou un e-mail, c'est l'application choisie (messagerie, Plans, navigateur, agenda, e-mail) qui prend le relais, selon ses propres règles.</p>
 
 <h2>Prestataires</h2>
 <ul>
 <li><strong>Supabase</strong> (Supabase, Inc.) : base de données des notifications et de la Communauté, et connexion par e-mail. Les données sont hébergées dans l'Union européenne (Irlande).</li>
+<li><strong>Cloudflare</strong> (Cloudflare, Inc.) : stockage des vidéos du Goal du mois, dans un espace privé situé dans l'Union européenne. Les vidéos ne sont lisibles que par des liens temporaires donnés par notre serveur.</li>
 <li><strong>Resend</strong> (Resend, Inc.) : envoi de l'e-mail contenant le code de connexion.</li>
 <li><strong>Expo</strong> (650 Industries, Inc.) : mises à jour de l'application et transmission des notifications.</li>
 <li><strong>Apple</strong> et <strong>Google</strong> : remise des notifications sur le téléphone.</li>
@@ -89,7 +103,7 @@ Contact : <a href="mailto:contact@nelvaapp.be">contact@nelvaapp.be</a></p>
 <p>Conformément au RGPD, vous pouvez demander l'accès à vos données, leur rectification, leur effacement, leur portabilité, la limitation du traitement ou vous y opposer, à l'adresse de contact ci-dessus. Vous pouvez retirer votre consentement aux notifications à tout moment (dans l'application ou les réglages du téléphone) et supprimer votre compte Communauté depuis l'application. Vous pouvez aussi introduire une plainte auprès de l'Autorité de protection des données (<a href="https://www.autoriteprotectiondonnees.be/">autoriteprotectiondonnees.be</a>).</p>
 
 <h2>Enfants</h2>
-<p>Les scores, la carte et les notifications peuvent être utilisés par tous. La Communauté (compte e-mail et annonces) est réservée aux personnes de <strong>13 ans et plus</strong> ; en dessous, un parent doit s'en charger.</p>
+<p>Les scores, la carte et les notifications peuvent être utilisés par tous. La Communauté (compte e-mail, annonces et Goal du mois) est réservée aux personnes de <strong>13 ans et plus</strong> ; en dessous, un parent doit s'en charger.</p>
 
 <h2>Modifications</h2>
 <p>Toute modification de cette politique sera publiée sur cette page, avec sa date.</p>
