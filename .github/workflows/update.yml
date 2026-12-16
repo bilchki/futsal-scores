@@ -2,12 +2,12 @@ name: Mise à jour des scores
 
 on:
   schedule:
-    # Toutes les 30 minutes (à :07 et :37, jamais « pile » : GitHub retarde ou saute plus souvent ces horaires-là).
-    # GitHub saute parfois des horaires le soir : avec un passage toutes les 30 minutes, le suivant rattrape.
-    # Le job décide lui-même s'il travaille (heure de Bruxelles, été comme hiver) :
-    #  - le soir, tous les jours de 21 h à 1 h 30 : si les données ont plus de 25 minutes (donc un relevé toutes les 30 à 60 minutes) ;
-    #  - le samedi et le dimanche de 13 h à 21 h : idem (matchs de l'après-midi) ;
-    #  - le reste du temps : seulement si les données ont plus de 14 heures (rattrapage).
+    # Un signal toutes les 30 minutes (à :07 et :37, jamais « pile » : GitHub retarde ou saute plus souvent ces horaires-là).
+    # L'horloge Supabase envoie aussi un signal à :03 et :33 (entrée « auto »), car GitHub saute parfois ses horaires.
+    # Le robot ne visite lffs.eu que si c'est utile (voir src/gate.mjs) :
+    #  - un match a commencé il y a moins de 4 h sans score → si les données ont plus de 25 min ;
+    #  - un match d'il y a 4 à 36 h toujours sans score, entre 8 h et 23 h → si elles ont plus de 2 h ;
+    #  - sinon → seulement si elles ont plus de 14 h.
     - cron: '7,37 * * * *'
   workflow_dispatch:
     inputs:
@@ -41,27 +41,21 @@ jobs:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
-      - name: Bon horaire pour l'heure de Bruxelles ?
+      - uses: actions/checkout@v4
+
+      - name: Relevé utile maintenant ?
         id: gate
         run: |
-          offset=$(TZ=Europe/Brussels date +%z)   # +0100 hiver, +0200 été
           s="${{ github.event.schedule }}"
           [ "${{ inputs.auto }}" = "true" ] && s="horloge Supabase"
-          go=true
-          if [ -n "$s" ]; then
-            hm=$(TZ=Europe/Brussels date +%H%M); dow=$(TZ=Europe/Brussels date +%u)   # 6 = samedi, 7 = dimanche
-            h=$((10#$hm))
-            last=$(curl -fsS "https://bilchki.github.io/futsal-scores/donnees.json" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{try{console.log(JSON.parse(s).updatedAt)}catch{console.log('')}})" || true)
-            age=$(node -e "const t=Date.parse(process.argv[1]);console.log(Number.isNaN(t)?99999:Math.floor((Date.now()-t)/60000))" "$last")
-            if [ "$h" -ge 2100 ] || [ "$h" -le 130 ] || { [ "$dow" -ge 6 ] && [ "$h" -ge 1300 ]; }; then need=25; else need=840; fi
-            [ "$age" -ge "$need" ] || go=false
-            echo "Dernière publication : $last (il y a $age min, seuil $need min)"
+          if [ -z "$s" ]; then
+            echo "Lancement manuel : relevé"
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Déclencheur : $s"
+            { curl -fsS "https://bilchki.github.io/futsal-scores/donnees.json" || true; } | node src/gate.mjs | tee gate.txt
+            grep '^go=' gate.txt >> "$GITHUB_OUTPUT"
           fi
-          echo "go=$go" >> "$GITHUB_OUTPUT"
-          echo "Déclencheur: ${s:-manuel} — décalage Bruxelles $offset — lancer: $go"
-
-      - uses: actions/checkout@v4
-        if: steps.gate.outputs.go == 'true'
 
       - uses: actions/setup-node@v4
         if: steps.gate.outputs.go == 'true'

@@ -1,0 +1,66 @@
+/**
+ * Faut-il relancer le relevé maintenant ? (passages automatiques seulement)
+ * But : des scores à jour vite, sans visiter lffs.eu pour rien.
+ *  - un match a commencé il y a moins de 4 h et n'a pas encore de score → relevé si les données ont plus de 25 min ;
+ *  - un match d'il y a 4 à 36 h n'a toujours pas de score (la LFFS l'encode souvent le lendemain),
+ *    entre 8 h et 23 h → relevé si les données ont plus de 2 h ;
+ *  - sinon → seulement si les données ont plus de 14 h (calendrier, classements, rattrapage).
+ * Heures de Bruxelles (les matchs sont publiés en heure locale).
+ */
+
+/** Date et heure de Bruxelles d'un instant : { date: 'AAAA-MM-JJ', minutes: minutes depuis minuit }. */
+export function brussels(at) {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Brussels', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+      .formatToParts(at)
+      .map((p) => [p.type, p.value]),
+  );
+  return { date: `${parts.year}-${parts.month}-${parts.day}`, minutes: Number(parts.hour) * 60 + Number(parts.minute) };
+}
+
+/** Minutes écoulées depuis le coup d'envoi (heure de Bruxelles), ou null si inconnu. */
+export function minutesSinceKickoff(g, now) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(g.date ?? '') || !/^\d{1,2}:\d{2}$/.test(g.time ?? '')) return null;
+  const b = brussels(now);
+  const days = Math.round((Date.parse(`${b.date}T00:00:00Z`) - Date.parse(`${g.date}T00:00:00Z`)) / 86400000);
+  const [h, m] = g.time.split(':').map(Number);
+  return days * 1440 + b.minutes - (h * 60 + m);
+}
+
+const waiting = (g) => (g.status === 'prevu' || g.status === 'a-confirmer') && g.hs == null && g.as == null;
+
+export function decide(data, now = new Date()) {
+  const age = data?.updatedAt ? Math.floor((now.getTime() - Date.parse(data.updatedAt)) / 60000) : Infinity;
+  let recent = 0;
+  let old = 0;
+  for (const p of data?.provinces ?? []) {
+    for (const s of p.series ?? []) {
+      for (const g of s.games ?? []) {
+        if (!waiting(g)) continue;
+        const since = minutesSinceKickoff(g, now);
+        if (since == null || since < 0) continue;
+        if (since < 240) recent++;
+        else if (since < 36 * 60) old++;
+      }
+    }
+  }
+  const hour = Math.floor(brussels(now).minutes / 60);
+  const need = recent > 0 ? 25 : old > 0 && hour >= 8 && hour < 23 ? 120 : 840;
+  return { go: age >= need, age, need, recent, old };
+}
+
+// Utilisation : node src/gate.mjs < donnees.json  → écrit go=true|false et une ligne d'explication.
+if (import.meta.url === `file://${process.argv[1]?.replace(/\\/g, '/').replace(/^\/?/, '/')}` || process.argv[1]?.endsWith('gate.mjs')) {
+  let s = '';
+  process.stdin.on('data', (d) => (s += d)).on('end', () => {
+    let data = null;
+    try {
+      data = JSON.parse(s);
+    } catch {
+      /* pas de données publiées : on relève */
+    }
+    const r = decide(data);
+    console.log(`Données de il y a ${r.age} min · matchs en attente de score : ${r.recent} récents, ${r.old} plus anciens · seuil ${r.need} min → ${r.go ? 'relevé' : 'rien à faire'}`);
+    console.log(`go=${r.go}`);
+  });
+}
