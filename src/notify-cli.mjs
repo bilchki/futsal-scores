@@ -8,7 +8,7 @@
  * Sans NOTIFY_URL / NOTIFY_KEY : rien n'est envoyé (service pas encore en ligne).
  */
 import fs from 'node:fs';
-import { buildGoalMatches } from './goal.mjs';
+import { buildGoalMatches, buildGoalTeams } from './goal.mjs';
 import { buildMessages, sendAll } from './notify.mjs';
 
 const file = process.argv[2] ?? 'notif/events.json';
@@ -34,6 +34,18 @@ try {
   console.log(`Ménage : ${n.annonces} annonce(s) et ${n.abonnements} abonnement(s) effacés.`);
 } catch (e) {
   console.log(`Ménage : échec (${e.message}).`);
+}
+
+// Goal du mois : équipes Seniors et Vétérans (proposer un but sans match). Un échec ne bloque rien.
+try {
+  const dataFile = process.env.DATA_FILE ?? 'public/donnees.json';
+  if (fs.existsSync(dataFile)) {
+    const rows = buildGoalTeams(JSON.parse(fs.readFileSync(dataFile, 'utf8')));
+    for (let i = 0; i < rows.length; i += 1000) await rpc('robot_sync_goal_teams', { p_rows: rows.slice(i, i + 1000) });
+    console.log(`Goal du mois : ${rows.length} équipes envoyées.`);
+  }
+} catch (e) {
+  console.log(`Goal du mois (équipes) : échec (${e.message}).`);
 }
 
 // Goal du mois : matchs joués récemment (pour choisir le match d'un but), puis passage des manches.

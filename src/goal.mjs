@@ -31,3 +31,43 @@ export function buildGoalMatches(data, now = new Date()) {
   }
   return rows;
 }
+
+/** Catégorie d'une série d'après son nom (même règle que l'app : src/data/real/mapDataset.ts, categoryOf). */
+export function categoryOf(name, short) {
+  const n = `${name ?? ''} ${short ?? ''}`.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  if (/veteran|\bvet/.test(n)) return 'veterans';
+  if (/dame|\bdam/.test(n)) return 'dames';
+  if (/\bu\d\d\b/.test(n)) return 'jeunes';
+  if (/diablotin|preminim|premini|minime|cadet|scolaire|espoir|jeune|\bdia|\bprem?[a-c0-9]*\b|\bmin[a-c0-9]*\b|\bcad[a-c0-9]*\b|\bsco[a-c0-9]*\b/.test(n)) return 'jeunes';
+  return 'seniors';
+}
+
+/**
+ * Goal du mois sans match : équipes Seniors et Vétérans (robot_sync_goal_teams). Identifiant « province:équipe »,
+ * série du championnat de préférence (sinon la coupe), même priorité D1/D2 que pour les matchs.
+ */
+export function buildGoalTeams(data) {
+  const out = new Map();
+  for (const p of data?.provinces ?? []) {
+    for (const s of p.series ?? []) {
+      if (!['seniors', 'veterans'].includes(categoryOf(s.name, s.short))) continue;
+      const label = (s.name ?? s.short ?? '').trim();
+      if (!label) continue;
+      const division = (p.id === 'nat' ? label : `${label} · ${p.name}`).slice(0, 80);
+      const tier = p.id === 'nat' && s.kind === 'championnat' && TIER1.test(label) ? 1 : 2;
+      const ids = new Set();
+      for (const g of s.games ?? []) for (const id of [g.home, g.away]) if (id != null) ids.add(id);
+      for (const r of s.ranking ?? []) if (r.teamId != null) ids.add(r.teamId);
+      for (const id of ids) {
+        const t = p.teams?.[id];
+        const name = (t?.name ?? t?.short ?? '').trim().slice(0, 80);
+        const key = `${p.id}:${id}`;
+        if (!name || !/^[a-z]{2,10}:[0-9]{1,12}$/.test(key)) continue;
+        const prev = out.get(key);
+        if (prev && (prev.championnat || s.kind !== 'championnat')) continue;
+        out.set(key, { id: key, name, division, tier, championnat: s.kind === 'championnat' });
+      }
+    }
+  }
+  return [...out.values()].map(({ championnat, ...row }) => row);
+}

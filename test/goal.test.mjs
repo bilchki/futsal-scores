@@ -31,3 +31,34 @@ test('matchs joués des 75 derniers jours, D1/D2 nationales en priorité', () =>
     { id: 'bbw:20', played_on: '2026-12-11', home: 'Club A', away: 'Club B', division: 'P1 · Bruxelles - Brabant wallon', tier: 2 },
   ]);
 });
+
+test('équipes Seniors et Vétérans pour proposer un but sans match', async () => {
+  const { buildGoalTeams } = await import('../src/goal.mjs');
+  const data = {
+    provinces: [
+      {
+        id: 'nat', name: 'Nationale', teams: { 1: { name: 'Bouraza FT Brussels' }, 2: { name: 'REALDEV VILVOORDE' }, 3: { name: 'Bouraza FT Brussels' } },
+        series: [
+          { name: 'Division 1', kind: 'championnat', games: [{ home: 1, away: 2 }], ranking: [] },
+          { name: 'Division 1 Dames', kind: 'championnat', games: [{ home: 3, away: 2 }] },
+          { name: 'U21 Division 1', kind: 'championnat', games: [{ home: 3, away: 2 }] },
+        ],
+      },
+      {
+        id: 'bbw', name: 'Bruxelles - Brabant wallon', teams: { 10: { name: 'Union Oasis Forest 2' }, 11: { name: 'Anciens' } },
+        series: [
+          { name: 'Coupe équipes premières séniors', kind: 'coupe', games: [{ home: 10, away: 99 }] },
+          { name: 'Provinciale 2C', kind: 'championnat', games: [], ranking: [{ teamId: 10 }] },
+          { name: 'Vétérans 1', kind: 'championnat', games: [{ home: 11, away: null }] },
+          { name: 'Coupe des équipes dames', kind: 'coupe', games: [{ home: 10, away: 11 }] },
+        ],
+      },
+    ],
+  };
+  assert.deepEqual(buildGoalTeams(data), [
+    { id: 'nat:1', name: 'Bouraza FT Brussels', division: 'Division 1', tier: 1 },
+    { id: 'nat:2', name: 'REALDEV VILVOORDE', division: 'Division 1', tier: 1 },
+    { id: 'bbw:10', name: 'Union Oasis Forest 2', division: 'Provinciale 2C · Bruxelles - Brabant wallon', tier: 2 },
+    { id: 'bbw:11', name: 'Anciens', division: 'Vétérans 1 · Bruxelles - Brabant wallon', tier: 2 },
+  ]);
+});
