@@ -44,6 +44,32 @@ function index(data) {
   return games;
 }
 
+/** Rappel de match : 6 h avant le coup d'envoi, jamais avant 9 h (heure de Bruxelles) ; 9 h si l'heure est inconnue. */
+export const REMINDER_HOURS_BEFORE = 6;
+export const REMINDER_EARLIEST_HOUR = 9;
+
+/** Instant (ms) d'une heure locale de Bruxelles (date AAAA-MM-JJ, heure HH:MM), heure d'été comprise. */
+export function brusselsInstant(date, time = '00:00') {
+  const [y, mo, d] = date.split('-').map(Number);
+  const [h, mi] = time.split(':').map(Number);
+  const guess = Date.UTC(y, mo - 1, d, h, mi);
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Brussels', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+      .formatToParts(new Date(guess))
+      .map((x) => [x.type, x.value]),
+  );
+  const offset = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute) - guess;
+  return guess - offset;
+}
+
+/** Moment du rappel d'un match (ms), ou null sans date. */
+export function reminderAt(g) {
+  if (!g.date) return null;
+  const earliest = brusselsInstant(g.date, `${String(REMINDER_EARLIEST_HOUR).padStart(2, '0')}:00`);
+  if (!g.time) return earliest;
+  return Math.max(earliest, brusselsInstant(g.date, g.time) - REMINDER_HOURS_BEFORE * 3600e3);
+}
+
 /** Date du jour à Bruxelles (AAAA-MM-JJ) et heure. */
 export function brusselsToday(now = new Date()) {
   const p = Object.fromEntries(
@@ -56,13 +82,16 @@ export function brusselsToday(now = new Date()) {
 
 /**
  * Événements à notifier. Rien au premier relevé (pas de version précédente comparable).
- * Le rappel « match aujourd'hui » n'est produit qu'au passage du matin.
+ * Rappel « match aujourd'hui » : envoyé une seule fois, au premier relevé qui suit son moment (reminderAt),
+ * c'est-à-dire quand ce moment tombe entre le relevé précédent (prev.updatedAt) et maintenant, avant le coup d'envoi.
  */
 export function detectEvents(prev, next, now = new Date()) {
   if (!prev || prev.version !== next.version) return [];
   const before = index(prev);
   const after = index(next);
-  const { date: today, hour } = brusselsToday(now);
+  const { date: today } = brusselsToday(now);
+  const prevAt = prev.updatedAt ? Date.parse(prev.updatedAt) : null;
+  const nowMs = now.getTime();
   const events = [];
   // text(w) → { title, body } dans une langue ; title / body (français) restent à la racine de l'événement.
   const push = (kind, g, text) => {
@@ -90,7 +119,9 @@ export function detectEvents(prev, next, now = new Date()) {
         push('salle', g, (w) => ({ title: w.venueChange, body: `${vs(g, w)} (${when(g, w)}) : ${[g.venue.name, g.venue.city].filter(Boolean).join(', ')}.` }));
       }
     }
-    if (hour < 12 && g.status === 'prevu' && g.date === today) {
+    const at = g.status === 'prevu' && g.date === today ? reminderAt(g) : null;
+    const kickoff = g.time ? brusselsInstant(g.date, g.time) : Infinity;
+    if (at != null && prevAt != null && prevAt < at && at <= nowMs && nowMs < kickoff) {
       push('rappel', g, (w) => ({ title: w.today, body: `${g.time ? `${fmtTime(g.time, w)} · ` : ''}${vs(g, w)}${g.venue?.name ? ` · ${g.venue.name}` : ''}` }));
     }
   }

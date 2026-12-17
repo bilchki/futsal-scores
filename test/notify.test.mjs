@@ -6,8 +6,9 @@ import { buildMessages, detectEvents, sendAll } from '../src/notify.mjs';
 const T = (id, name) => ({ id, name, short: name.slice(0, 3) });
 const V = (short, name, city) => ({ short, name, city });
 const G = (id, o) => ({ id, ref: `R${id}`, week: 1, round: '1', forfeit: null, homeScore: null, awayScore: null, venue: V('A', 'Salle A', 'Ixelles'), status: 'prevu', time: '20:30', home: T(10, 'Alpha'), away: T(20, 'Beta'), ...o });
-const data = (games) => ({ version: 2, provinces: [compactProvince({ id: 'bbw', name: 'BBW', series: [{ id: 1, short: 'P1', name: 'Provinciale 1', ranking: [], games }] })] });
-const MORNING = new Date('2026-12-12T07:10:00Z'); // 8h10 à Bruxelles
+const data = (games, updatedAt = PREV_AT) => ({ version: 2, updatedAt, provinces: [compactProvince({ id: 'bbw', name: 'BBW', series: [{ id: 1, short: 'P1', name: 'Provinciale 1', ranking: [], games }] })] });
+const MORNING = new Date('2026-12-12T13:40:00Z'); // 14h40 à Bruxelles : rappel d'un match à 20h30 (prévu à 14h30)
+const PREV_AT = '2026-12-12T13:25:00Z'; // relevé précédent : 14h25
 const EVENING = new Date('2026-12-12T22:40:00Z'); // 23h40
 
 test('rien au premier relevé ni si le format change', () => {
@@ -99,4 +100,27 @@ test('envoi par lots de 100 et jetons refusés', async () => {
   const r = await sendAll(msgs, { fetchImpl });
   assert.deepEqual(calls, [100, 50]);
   assert.deepEqual(r, { ok: 149, failed: 1, invalid: ['T5'] });
+});
+
+test('rappel : 6 h avant le match, jamais avant 9 h, une seule fois, jamais la nuit', async () => {
+  const { reminderAt, brusselsInstant } = await import('../src/notify.mjs');
+  const kinds = (prevAt, now, g) => detectEvents(data([G(5, g)], prevAt), data([G(5, g)]), new Date(now)).map((e) => e.kind);
+  const g = { date: '2026-12-12', time: '20:30' };
+  // Minuit et matin : rien (c'était le problème : rappel reçu à 0 h).
+  assert.deepEqual(kinds('2026-12-11T22:50:00Z', '2026-12-11T23:05:00Z', g), []);
+  assert.deepEqual(kinds('2026-12-12T07:00:00Z', '2026-12-12T07:15:00Z', g), []);
+  // 14h30 à Bruxelles (UTC+1 en hiver) : le relevé qui passe ce moment envoie le rappel, le suivant non.
+  assert.equal(new Date(reminderAt(g)).toISOString(), '2026-12-12T13:30:00.000Z');
+  assert.deepEqual(kinds('2026-12-12T13:25:00Z', '2026-12-12T13:40:00Z', g), ['rappel']);
+  assert.deepEqual(kinds('2026-12-12T13:40:00Z', '2026-12-12T13:55:00Z', g), []);
+  // Relevés espacés : rappel au premier relevé après 14h30, tant que le match n'a pas commencé.
+  assert.deepEqual(kinds('2026-12-12T10:00:00Z', '2026-12-12T17:00:00Z', g), ['rappel']);
+  assert.deepEqual(kinds('2026-12-12T10:00:00Z', '2026-12-12T19:45:00Z', g), []);
+  // Match à 14h : rappel à 9 h (pas 8 h). Heure inconnue : 9 h.
+  assert.equal(new Date(reminderAt({ date: '2026-12-12', time: '14:00' })).toISOString(), '2026-12-12T08:00:00.000Z');
+  assert.equal(new Date(reminderAt({ date: '2026-12-12', time: null })).toISOString(), '2026-12-12T08:00:00.000Z');
+  // Heure d'été (UTC+2).
+  assert.equal(new Date(brusselsInstant('2027-04-10', '20:30')).toISOString(), '2027-04-10T18:30:00.000Z');
+  // Sans heure du relevé précédent : pas de rappel (pas de doublon possible).
+  assert.deepEqual(kinds(null, '2026-12-12T13:40:00Z', g), []);
 });
