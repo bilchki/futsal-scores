@@ -8,7 +8,7 @@
  * Sans NOTIFY_URL / NOTIFY_KEY : rien n'est envoyé (service pas encore en ligne).
  */
 import fs from 'node:fs';
-import { buildGoalMatches, buildGoalTeams } from './goal.mjs';
+import { brusselsHour, buildGoalMatches, buildGoalMessages, buildGoalTeams } from './goal.mjs';
 import { buildMessages, sendAll } from './notify.mjs';
 
 const file = process.argv[2] ?? 'notif/events.json';
@@ -59,6 +59,21 @@ try {
   }
   const events = await rpc('robot_goal_tick', {});
   console.log(`Goal du mois : ${events.length ? JSON.stringify(events) : 'rien de nouveau'}.`);
+  // Notifications Goal du mois (préférence « goal ») : nouveaux buts en course entre 9 h et 22 h, finale et vainqueur.
+  try {
+    const h = brusselsHour();
+    const news = h >= 9 && h < 22 ? await rpc('robot_goal_news', {}) : { entered: 0 };
+    const important = events.some((e) => e.type === 'finale' || e.type === 'vainqueur');
+    if (news.entered > 0 || important) {
+      const recipients = await rpc('robot_goal_recipients', {});
+      const msgs = buildGoalMessages(news, events, recipients);
+      const sent = await sendAll(msgs, { accessToken: EXPO_ACCESS_TOKEN });
+      if (sent.invalid.length) await rpc('push_remove_tokens', { p_tokens: sent.invalid });
+      console.log(`Goal du mois : notification à ${recipients.length} téléphone(s), ${sent.ok} envoyée(s), ${sent.failed} échec(s).`);
+    }
+  } catch (e) {
+    console.log(`Goal du mois (notifications) : échec (${e.message}).`);
+  }
   // Vidéos des buts supprimés : effacées chez Cloudflare par le serveur (fonction Edge « goal »).
   const purge = await fetch(`${NOTIFY_URL.replace(/\/$/, '')}/functions/v1/goal`, {
     method: 'POST',

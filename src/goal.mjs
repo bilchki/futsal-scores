@@ -71,3 +71,50 @@ export function buildGoalTeams(data) {
   }
   return [...out.values()].map(({ championnat, ...row }) => row);
 }
+
+/** Textes des notifications Goal du mois (français / néerlandais, langue de l'abonnement). */
+const GOAL_WORDS = {
+  fr: {
+    news: (n, total) => ({
+      title: n > 1 ? `Goal du mois : ${n} nouveaux buts en course` : 'Goal du mois : un nouveau but en course',
+      body: `${total} but${total > 1 ? 's' : ''} en course. Regardez les vidéos et votez pour votre préféré !`,
+    }),
+    finale: { title: 'Goal du mois : la finale commence', body: 'Dernière semaine : le but qui a le plus de voix gagne. Votez !' },
+    winner: { title: 'Goal du mois : le vainqueur est connu', body: 'Découvrez le plus beau but du mois dans l’app.' },
+  },
+  nl: {
+    news: (n, total) => ({
+      title: n > 1 ? `Goal van de maand: ${n} nieuwe doelpunten` : 'Goal van de maand: een nieuw doelpunt',
+      body: `${total} doelpunt${total > 1 ? 'en' : ''} in de race. Bekijk de video's en stem op je favoriet!`,
+    }),
+    finale: { title: 'Goal van de maand: de finale begint', body: 'Laatste week: het doelpunt met de meeste stemmen wint. Stem nu!' },
+    winner: { title: 'Goal van de maand: de winnaar is bekend', body: 'Ontdek het mooiste doelpunt van de maand in de app.' },
+  },
+};
+
+/** Heure de Bruxelles (0-23). */
+export function brusselsHour(now = new Date()) {
+  return Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Brussels', hour: '2-digit', hourCycle: 'h23' }).format(now));
+}
+
+/**
+ * Notifications Goal du mois : une seule par téléphone et par passage (la plus importante).
+ * news = { entered, in_race } (robot_goal_news), events = événements de robot_goal_tick, recipients = [{ token, lang }].
+ */
+export function buildGoalMessages(news, events, recipients) {
+  const types = new Set((events ?? []).map((e) => e.type));
+  const pick = (w) => {
+    if (types.has('vainqueur')) return w.winner;
+    if (types.has('finale')) return w.finale;
+    if (news?.entered > 0) return w.news(news.entered, Math.max(news.in_race ?? 0, news.entered));
+    return null;
+  };
+  const out = [];
+  for (const r of recipients ?? []) {
+    const w = GOAL_WORDS[r.lang] ?? GOAL_WORDS.fr;
+    const text = pick(w);
+    if (!text) break;
+    out.push({ to: r.token, sound: 'default', channelId: 'default', priority: 'high', ...text, data: { kind: 'goal' } });
+  }
+  return out;
+}

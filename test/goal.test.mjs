@@ -62,3 +62,18 @@ test('équipes Seniors et Vétérans pour proposer un but sans match', async () 
     { id: 'bbw:11', name: 'Anciens', division: 'Vétérans 1 · Bruxelles - Brabant wallon', tier: 2 },
   ]);
 });
+
+test('notifications Goal du mois : nouveaux buts, finale, vainqueur, langue', async () => {
+  const { buildGoalMessages, brusselsHour } = await import('../src/goal.mjs');
+  const rec = [{ token: 'ExponentPushToken[a]', lang: 'fr' }, { token: 'ExponentPushToken[b]', lang: 'nl' }];
+  const m = buildGoalMessages({ entered: 3, in_race: 3 }, [], rec);
+  assert.equal(m.length, 2);
+  assert.equal(m[0].title, 'Goal du mois : 3 nouveaux buts en course');
+  assert.equal(m[1].title, 'Goal van de maand: 3 nieuwe doelpunten');
+  assert.deepEqual(m[0].data, { kind: 'goal' });
+  assert.equal(buildGoalMessages({ entered: 1, in_race: 4 }, [], rec)[0].title, 'Goal du mois : un nouveau but en course');
+  assert.equal(buildGoalMessages({ entered: 2, in_race: 5 }, [{ type: 'finale' }], rec)[0].title, 'Goal du mois : la finale commence');
+  assert.equal(buildGoalMessages({ entered: 0 }, [{ type: 'vainqueur' }], rec)[0].title, 'Goal du mois : le vainqueur est connu');
+  assert.deepEqual(buildGoalMessages({ entered: 0, in_race: 3 }, [{ type: 'manche' }], rec), []);
+  assert.equal(brusselsHour(new Date('2026-12-17T20:30:00Z')), 21);
+});
