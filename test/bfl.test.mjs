@@ -1,0 +1,107 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { buildNational } from '../src/rbfa.mjs';
+import { applyLive, goalsOf, matricule, recentWindow, seasonWindows, shortName } from '../src/bfl.mjs';
+
+const row = (o) => ({ DIV: '2A', DATE: '16/12/2026', HOUR: '22:00', HOME: 'Thulin', AWAY: 'Dendermonde', RH: '', RA: '', STATUS: '', MD: '10', REGNUMBERHOME: '27605', REGNUMBERAWAY: '27699', ...o });
+const team = (mat) => ({ id: 't', name: 'x', logo: `https://belgianfootball.s3.eu-central-1.amazonaws.com/s3fs-public/rbfa/img/logos/clubs/${mat}.jpg` });
+const live = (o) => ({
+  id: '7546004', state: 'finished', startTime: '2026-12-16T22:00:00', homeTeam: team('27605'), awayTeam: team('27699'),
+  outcome: { status: 'finished', homeTeamGoals: 9, awayTeamGoals: 12, subscript: null }, ...o,
+});
+const NOW = '2026-12-17T23:00:00.000Z';
+const nat = (rows) => buildNational(rows, [], NOW);
+const game = (n) => n.series[0].games[0];
+const DETAIL = {
+  events: [
+    { minute: 5, home: [{ firstName: 'Rafael', lastName: 'Sanna Morais De Assis', kind: 'goal' }], away: [{ firstName: 'Mohamed', lastName: 'Chouaa', kind: 'goal' }] },
+    { minute: 2, home: [], away: [{ firstName: 'Jamal', lastName: 'El Madani', kind: 'yellow' }, { firstName: '', lastName: 'Shkodra', kind: 'ownGoal' }] },
+  ],
+};
+
+test('matricule, nom court, buts d\'une fiche', () => {
+  assert.equal(matricule(team('09668')), '09668');
+  assert.equal(matricule({ logo: null }), null);
+  assert.equal(shortName('rafael', ' Sanna  Morais '), 'R. Sanna Morais');
+  assert.equal(shortName('', 'Shkodra'), 'Shkodra');
+  assert.deepEqual(goalsOf(DETAIL), [[2, 1, 'Shkodra', 1], [5, 0, 'R. Sanna Morais De Assis'], [5, 1, 'M. Chouaa']]);
+});
+
+test('périodes demandées au site', () => {
+  assert.deepEqual(seasonWindows('2026-2027', NOW), [['2026/07/01', '2026/09/30'], ['2026/10/01', '2026/12/18']]);
+  assert.equal(seasonWindows('2026-2027', '2027-08-01T00:00:00Z').at(-1)[1], '2027/06/30');
+  assert.deepEqual(recentWindow(NOW), [['2026/12/07', '2026/12/18']]);
+});
+
+test('score en avance sur les fichiers, puis buts de la fiche', async () => {
+  const n = nat([row()]);
+  const asked = [];
+  const r = await applyLive(n, { '2A': [live()] }, null, {
+    now: NOW, season: '2026-2027',
+    fetchGoals: async (id) => { asked.push(id); return Array.from({ length: 21 }, (_, i) => [i + 1, i < 9 ? 0 : 1, i < 9 ? 'A. Un' : 'B. Deux']); },
+  });
+  assert.equal(r.scores, 1);
+  assert.deepEqual(asked, ['7546004']);
+  const g = game(n);
+  assert.deepEqual([g.status, g.hs, g.as], ['joue', 9, 12]);
+  assert.equal(g.goals.length, 21);
+  // Tous les matchs joués de la série ont leurs buts : meilleurs buteurs.
+  assert.deepEqual(n.series[0].scorers.rows.map((x) => [x[0], x[1], x[4]]), [[1, 'B. Deux', 12], [2, 'A. Un', 9]]);
+  assert.equal(n.series[0].scorers.source.label, 'Belgian Futsal League (RBFA)');
+});
+
+test('les fichiers font foi ; match pas fini, mention ou forfait : rien', async () => {
+  const fetchGoals = async () => [];
+  let n = nat([row({ RH: '3', RA: '3' })]);
+  await applyLive(n, { '2A': [live()] }, null, { now: NOW, fetchGoals });
+  assert.deepEqual([game(n).hs, game(n).as], [3, 3]);
+  for (const m of [live({ state: 'planned' }), live({ outcome: { status: 'finished', homeTeamGoals: 5, awayTeamGoals: 0, subscript: 'FF' } })]) {
+    n = nat([row()]);
+    await applyLive(n, { '2A': [m] }, null, { now: NOW, fetchGoals });
+    assert.equal(game(n).hs, null);
+  }
+  n = nat([row({ STATUS: 'F1', RH: '5', RA: '0' })]);
+  await applyLive(n, { '2A': [live()] }, null, { now: NOW, fetchGoals });
+  assert.deepEqual([game(n).status, game(n).hs, game(n).goals], ['forfait', 5, undefined]);
+});
+
+test('match déplacé : retrouvé par l\'affiche ; inconnu : compté', async () => {
+  const n = nat([row()]);
+  const r = await applyLive(n, { '2A': [live({ startTime: '2026-12-20T20:00:00' }), live({ homeTeam: team('11111') })] }, null, { now: NOW, fetchGoals: async () => [] });
+  assert.equal(game(n).hs, 9);
+  assert.equal(r.unmatched, 1);
+});
+
+test('site muet : score et buts du passage précédent gardés, aucune fiche relue', async () => {
+  const first = nat([row()]);
+  await applyLive(first, { '2A': [live()] }, null, { now: NOW, fetchGoals: async () => Array(21).fill([1, 0, 'X. Y']) });
+  const prev = JSON.parse(JSON.stringify(first));
+  const n = nat([row()]);
+  let asked = 0;
+  const r = await applyLive(n, { '2A': null }, prev, { now: NOW, fetchGoals: async () => { asked++; return []; } });
+  assert.deepEqual([game(n).hs, game(n).as, game(n).goals.length, r.kept, asked], [9, 12, 21, 1, 0]);
+  // Score corrigé dans les fichiers : les buts sont relus.
+  const fixed = nat([row({ RH: '9', RA: '11' })]);
+  await applyLive(fixed, { '2A': [live()] }, prev, { now: NOW, fetchGoals: async () => { asked++; return Array(20).fill([1, 0, 'X. Y']); } });
+  assert.deepEqual([game(fixed).as, game(fixed).goals.length, asked], [11, 20, 1]);
+});
+
+test('fiche incomplète : réessayée tant que le match a moins de 3 jours', async () => {
+  const n = nat([row()]);
+  await applyLive(n, { '2A': [live()] }, null, { now: NOW, fetchGoals: async () => [[1, 0, 'X. Y']] });
+  assert.equal(game(n).goals, undefined);
+  const later = nat([row()]);
+  await applyLive(later, { '2A': [live()] }, null, { now: '2026-12-21T12:00:00Z', fetchGoals: async () => [[1, 0, 'X. Y']] });
+  assert.equal(game(later).goals.length, 1);
+  assert.equal(later.series[0].scorers.rows[0][4], 1);
+});
+
+test('limite de fiches par passage et arrêt à la première erreur', async () => {
+  const rows = [row(), row({ DATE: '09/12/2026', AWAY: 'Sint-Niklaas', REGNUMBERAWAY: '20169' })];
+  const n = nat(rows);
+  const matches = [live(), live({ id: '2', startTime: '2026-12-09T21:30:00', awayTeam: team('20169'), outcome: { status: 'finished', homeTeamGoals: 0, awayTeamGoals: 0, subscript: null } })];
+  const r = await applyLive(n, { '2A': matches }, null, { now: NOW, maxDetails: 1, fetchGoals: async () => { throw new Error('HTTP 502'); } });
+  assert.equal(r.error, 'HTTP 502');
+  assert.equal(r.waiting, 1);
+  assert.equal(n.series[0].scorers, undefined);
+});

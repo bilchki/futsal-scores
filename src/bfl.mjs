@@ -1,0 +1,299 @@
+/**
+ * Futsal national en direct : site officiel « Belgian Futsal League » de la RBFA (futsalsite-prod.rbfa.be).
+ * Les fichiers CSV de la RBFA (src/rbfa.mjs) ne sont régénérés qu'une fois par nuit ; ce site est à jour
+ * dès que le score est encodé. On s'en sert pour :
+ *   - les scores des matchs terminés que les fichiers n'ont pas encore ;
+ *   - les buts de chaque match (minute, buteur : initiale du prénom + nom, rien d'autre) ;
+ *   - les meilleurs buteurs de chaque série, calculés à partir de ces buts.
+ * Les fichiers restent la base (calendrier, classements, forfaits). En cas de problème avec le site,
+ * on garde ce que la version précédente avait déjà reçu, et rien ne casse.
+ *
+ * Le site interroge une adresse GraphQL avec des requêtes « pré-enregistrées » (empreinte sha256).
+ * Si la RBFA met son site à jour, les empreintes peuvent changer : relever les nouvelles dans le
+ * navigateur (outils de développement, onglet Réseau, requêtes « graphql ») et les remplacer ci-dessous.
+ * Les identifiants de séries (CHP_…) changent à chaque saison : les relever sur une page d'équipe du site.
+ */
+
+export const BFL_URL = 'https://futsalsite-prod.rbfa.be/graphql';
+
+export const BFL_QUERIES = {
+  calendar: { name: 'GetSeriesCalendar', hash: 'bf4ec6f8c53154da0406f98cd9d3562bfb856eee3db4345b589bf2c2a8ca9da9' },
+  match: { name: 'GetMatchDetail', hash: 'e4194e20528d04a046bd71ea20a044dbd445144b1104f5e6f5992cfdcf43a793' },
+};
+
+/** Code de division des fichiers RBFA → identifiant de la série sur le site (saison 2026-2027). */
+export const BFL_SERIES = {
+  season: '2026-2027',
+  ids: {
+    1: 'CHP_134735',
+    '2A': 'CHP_134736',
+    '2B': 'CHP_134378',
+    D1A: 'CHP_132310',
+    'U21/1': 'CHP_135199',
+    'U21/2A': 'CHP_135200',
+    'U21/2B': 'CHP_130462',
+    '17A': 'CHP_130119',
+    '15A': 'CHP_130120',
+  },
+};
+
+/** Fiches de match lues au plus par passage rapide (une requête par seconde) ; 150 au passage complet. Le reste au passage suivant. */
+export const MAX_DETAILS = 60;
+const SCORERS_SHOWN = 50;
+const UA = 'futsal-scores (application Futsal BE ; scores et buteurs des divisions nationales)';
+
+/** Matricule d'une équipe : il apparaît dans l'adresse de son logo (…/logos/clubs/27605.jpg). */
+export function matricule(team) {
+  const m = /\/clubs\/([A-Z]?\d+)\.\w+$/i.exec(team?.logo ?? '');
+  return m ? m[1].replace(/^[A-Z]/i, '') : null;
+}
+
+/** « Rafael », « Sanna Morais De Assis » → « R. Sanna Morais De Assis ». */
+export function shortName(first, last) {
+  const l = String(last ?? '').replace(/\s+/g, ' ').trim();
+  const f = String(first ?? '').trim();
+  if (!l) return f || null;
+  return f ? `${f[0].toUpperCase()}. ${l}` : l;
+}
+
+/** Buts d'une fiche de match : [[minute, côté 0 domicile | 1 extérieur, buteur, 1 si contre son camp]], par minute. */
+export function goalsOf(detail) {
+  const out = [];
+  for (const e of detail?.events ?? []) {
+    for (const [side, list] of [[0, e.home], [1, e.away]]) {
+      for (const x of list ?? []) {
+        const k = String(x.kind ?? '').toLowerCase();
+        const own = k.includes('own');
+        if (!own && !k.includes('goal') && k !== 'penalty') continue;
+        const name = shortName(x.firstName, x.lastName);
+        if (!name) continue;
+        out.push(own ? [e.minute ?? null, side, name, 1] : [e.minute ?? null, side, name]);
+      }
+    }
+  }
+  return out.sort((a, b) => (a[0] ?? 99) - (b[0] ?? 99));
+}
+
+const finishedScore = (m) => {
+  const o = m?.outcome;
+  if (m?.state !== 'finished' || o?.status !== 'finished') return null;
+  // Une mention (forfait, arrêté…) : on laisse les fichiers de la RBFA trancher.
+  if (o.subscript) return null;
+  if (!Number.isInteger(o.homeTeamGoals) || !Number.isInteger(o.awayTeamGoals)) return null;
+  return [o.homeTeamGoals, o.awayTeamGoals];
+};
+
+const dayDiff = (a, b) => Math.abs(Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / 86400000;
+
+/**
+ * Complète nat (sortie de buildNational, avec nat.keys) :
+ *   live[code]  liste des matchs du site pour la série (null si la lecture a échoué)
+ *   prevNat     province nat publiée précédemment (scores et buts déjà reçus)
+ *   fetchGoals  async (bflMatchId) → buts (goalsOf) ; appelée au plus MAX_DETAILS fois
+ * Renvoie un petit bilan pour le journal.
+ */
+export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, maxDetails = MAX_DETAILS } = {}) {
+  const prevGames = new Map();
+  for (const s of prevNat?.series ?? []) for (const g of s.games ?? []) prevGames.set(g.id, g);
+  const report = { scores: 0, kept: 0, unmatched: 0, goalsRead: 0, goalsKept: 0, scorers: [] };
+  const queue = [];
+  const codeOf = Object.fromEntries([...(nat.keys ?? new Map()).values()].map((k) => [k.code, true]));
+
+  for (const s of nat.series) {
+    const games = s.games;
+    const keyOf = (g) => nat.keys?.get(g.id);
+    const code = keyOf(games[0] ?? {})?.code;
+    if (!code || !codeOf[code]) continue;
+    const byKey = new Map();
+    const byPair = new Map();
+    for (const g of games) {
+      const k = keyOf(g);
+      if (!k?.mh || !k?.ma) continue;
+      byKey.set(`${k.date}|${k.mh}|${k.ma}`, g);
+      const pair = `${k.mh}|${k.ma}`;
+      if (!byPair.has(pair)) byPair.set(pair, []);
+      byPair.get(pair).push(g);
+    }
+    const rid = new Map(); // id du match chez nous → id sur le site
+
+    for (const m of live?.[code] ?? []) {
+      const date = String(m.startTime ?? '').slice(0, 10);
+      const mh = matricule(m.homeTeam);
+      const ma = matricule(m.awayTeam);
+      let g = byKey.get(`${date}|${mh}|${ma}`);
+      // Match déplacé : même affiche, pas encore de score dans les fichiers, date proche.
+      if (!g) {
+        const c = (byPair.get(`${mh}|${ma}`) ?? []).filter((x) => x.hs == null && x.date && date && dayDiff(x.date, date) <= 21);
+        if (c.length === 1) g = c[0];
+      }
+      if (!g) {
+        report.unmatched++;
+        continue;
+      }
+      rid.set(g.id, m.id);
+      const sc = finishedScore(m);
+      if (sc && g.hs == null && g.status !== 'forfait') {
+        g.hs = sc[0];
+        g.as = sc[1];
+        g.status = 'joue';
+        g.forfeit = null;
+        report.scores++;
+      }
+    }
+
+    for (const g of games) {
+      const p = prevGames.get(g.id);
+      // Score déjà reçu du site au passage précédent : on le garde même si le site ne répond pas cette fois
+      // (sinon le score disparaîtrait puis reviendrait, avec une deuxième notification).
+      if (g.hs == null && p?.hs != null && p?.as != null && g.status !== 'remis' && g.status !== 'forfait') {
+        g.hs = p.hs;
+        g.as = p.as;
+        g.status = 'joue';
+        report.kept++;
+      }
+      if (g.hs == null || g.status === 'forfait') continue;
+      if (Array.isArray(p?.goals) && p.hs === g.hs && p.as === g.as) {
+        g.goals = p.goals;
+        report.goalsKept++;
+      } else if (rid.has(g.id)) {
+        queue.push({ g, id: rid.get(g.id) });
+      }
+    }
+  }
+
+  // Fiches de match : les plus récentes d'abord.
+  queue.sort((a, b) => `${b.g.date} ${b.g.time ?? ''}`.localeCompare(`${a.g.date} ${a.g.time ?? ''}`));
+  for (const { g, id } of queue.slice(0, maxDetails)) {
+    try {
+      const goals = await fetchGoals(id);
+      // Feuille de match pas encore complète (moins de buts que le score) : on réessaiera plus tard.
+      // Après 3 jours, on garde la fiche telle quelle (certaines ne seront jamais complètes).
+      const old = g.date && now && dayDiff(g.date, String(now).slice(0, 10)) > 3;
+      if (goals.length >= (g.hs ?? 0) + (g.as ?? 0) || old) g.goals = goals;
+      report.goalsRead++;
+    } catch (e) {
+      report.error = e.message;
+      break;
+    }
+  }
+  report.waiting = Math.max(0, queue.length - maxDetails);
+
+  // Meilleurs buteurs : seulement si toutes les fiches des matchs joués de la série sont lues.
+  for (const s of nat.series) {
+    const played = s.games.filter((g) => g.hs != null && g.status !== 'forfait');
+    if (!played.length || played.some((g) => !Array.isArray(g.goals))) continue;
+    const tally = new Map();
+    for (const g of played) {
+      for (const [, side, name, own] of g.goals) {
+        if (own) continue;
+        const team = side === 0 ? g.home : g.away;
+        const key = `${team}|${name}`;
+        const t = tally.get(key) ?? { name, team, goals: 0 };
+        t.goals++;
+        tally.set(key, t);
+      }
+    }
+    const rows = [...tally.values()].sort((a, b) => b.goals - a.goals || a.name.localeCompare(b.name, 'fr')).slice(0, SCORERS_SHOWN);
+    let rank = 0;
+    s.scorers = {
+      updatedAt: now,
+      season: season ?? null,
+      source: { label: 'Belgian Futsal League (RBFA)', url: 'https://belgianfutsalleague.be' },
+      rows: rows.map((r, i) => {
+        if (i === 0 || r.goals !== rows[i - 1].goals) rank = i + 1;
+        return [rank, r.name, [r.team], [nat.teams[String(r.team)]?.name ?? ''], r.goals];
+      }),
+    };
+    report.scorers.push(s.short);
+  }
+  return report;
+}
+
+/** Requête GraphQL pré-enregistrée. */
+async function query(q, variables, fetchImpl) {
+  const r = await fetchImpl(BFL_URL, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'user-agent': UA },
+    body: JSON.stringify({ operationName: q.name, variables, extensions: { persistedQuery: { version: 1, sha256Hash: q.hash } } }),
+    signal: AbortSignal.timeout(30000),
+  });
+  if (!r.ok) throw new Error(`${q.name} : HTTP ${r.status}`);
+  const j = await r.json();
+  if (j.errors?.length) throw new Error(`${q.name} : ${j.errors[0].message ?? 'erreur'}`);
+  const v = j.data ? Object.values(j.data)[0] : null;
+  if (v == null) throw new Error(`${q.name} : réponse vide`);
+  return v;
+}
+
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** Les 10 derniers jours (passage rapide). */
+export function recentWindow(now) {
+  const fmt = (t) => new Date(t).toISOString().slice(0, 10).replace(/-/g, '/');
+  const t = Date.parse(now);
+  return [[fmt(t - 10 * 86400000), fmt(t + 86400000)]];
+}
+
+/**
+ * Périodes demandées au site : du 1er juillet à aujourd'hui (+1 jour), par tranches de 3 mois au plus
+ * (une saison entière d'un coup est refusée par le site pour les grandes séries : erreur 502).
+ * Dates au format du site (AAAA/MM/JJ).
+ */
+export function seasonWindows(season, now) {
+  const [y1] = String(season ?? '').split('-').map(Number);
+  if (!y1) return [];
+  const fmt = (t) => new Date(t).toISOString().slice(0, 10).replace(/-/g, '/');
+  const start = Date.UTC(y1, 6, 1);
+  const end = Math.min(Date.parse(now) + 86400000, Date.UTC(y1 + 1, 5, 30));
+  const out = [];
+  for (let from = start; from <= end; ) {
+    const d = new Date(from);
+    const next = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 3, 1);
+    out.push([fmt(from), fmt(Math.min(next - 86400000, end))]);
+    from = next;
+  }
+  return out;
+}
+
+/** Lit le site et complète nat. Ne lève jamais d'erreur : tout problème est écrit dans le journal. */
+export async function addLive(nat, prevNat, season, now, { recentOnly = false, fetchImpl = fetch } = {}) {
+  if (season !== BFL_SERIES.season) {
+    console.log(`direct RBFA : identifiants des séries pour ${BFL_SERIES.season}, saison actuelle ${season} → à relever (src/bfl.mjs)`);
+  }
+  // Passage rapide (soir de match) : seulement les 10 derniers jours. Passage complet : toute la saison.
+  const windows = recentOnly ? recentWindow(now) : seasonWindows(season, now);
+  const live = {};
+  let failed = 0;
+  for (const [code, seriesId] of Object.entries(BFL_SERIES.ids)) {
+    try {
+      const list = [];
+      for (const [startDate, endDate] of windows) {
+        const part = await query(BFL_QUERIES.calendar, { seriesId, startDate, endDate, language: 'fr' }, fetchImpl);
+        if (!Array.isArray(part)) throw new Error('calendrier illisible');
+        list.push(...part);
+        await pause(1000);
+      }
+      live[code] = list;
+    } catch (e) {
+      failed++;
+      live[code] = null;
+      console.log(`direct RBFA ${code} : ${e.message}`);
+    }
+  }
+  const fetchGoals = async (matchId) => {
+    await pause(1000);
+    return goalsOf(await query(BFL_QUERIES.match, { matchId: String(matchId), language: 'fr' }, fetchImpl));
+  };
+  try {
+    const r = await applyLive(nat, live, prevNat, { fetchGoals, now, season, maxDetails: recentOnly ? MAX_DETAILS : 150 });
+    console.log(
+      `direct RBFA : ${r.scores} score(s) en avance sur les fichiers, ${r.kept} gardé(s) du passage précédent, ` +
+        `${r.unmatched} match(s) non reconnu(s) ; fiches lues ${r.goalsRead}, gardées ${r.goalsKept}, en attente ${r.waiting}` +
+        `${r.error ? ` (arrêt : ${r.error})` : ''} ; buteurs : ${r.scorers.join(', ') || 'aucune série complète'}`,
+    );
+    return r;
+  } catch (e) {
+    console.log(`direct RBFA : ${e.message}`);
+    return null;
+  }
+}

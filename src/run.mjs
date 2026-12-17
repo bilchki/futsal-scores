@@ -16,6 +16,7 @@ import { detectEvents } from './notify.mjs';
 import { applyGeo, loadGeo } from './geo.mjs';
 import { fetchNational } from './rbfa.mjs';
 import { addScorers } from './buteurs.mjs';
+import { addLive } from './bfl.mjs';
 import { pendingByProvince } from './gate.mjs';
 
 const OUT = process.env.OUT ?? 'public/donnees.json';
@@ -110,7 +111,11 @@ async function addNational(d, prev) {
     for (const v of Object.values(nat.venues)) delete v.geo;
     console.log(`nat: ${nat.series.length} séries, ${nat.series.reduce((n, s) => n + s.games.length, 0)} matchs (RBFA)`);
     // Meilleurs buteurs de la D1 (Futsal Belgium) : un échec garde le classement précédent.
-    await addScorers(nat, (prev?.provinces ?? []).find((p) => p.id === 'nat'), d.season, d.updatedAt);
+    const prevNat = (prev?.provinces ?? []).find((p) => p.id === 'nat');
+    // Scores en direct, buts de chaque match et meilleurs buteurs (site Belgian Futsal League de la RBFA).
+    // Avant Futsal Belgium : la D1 n'y est lue que si le direct n'a pas encore tous les buts.
+    await addLive(nat, prevNat, d.season, d.updatedAt, { recentOnly: scoresOnly });
+    if (!nat.series.find((s) => s.id === 99000)?.scorers) await addScorers(nat, prevNat, d.season, d.updatedAt);
   } catch (e) {
     nat = (prev?.provinces ?? []).find((p) => p.id === 'nat') ?? null;
     console.log(`nat: lecture RBFA impossible (${e.message}), version précédente ${nat ? 'conservée' : 'absente'}`);

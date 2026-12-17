@@ -82,6 +82,8 @@ export function buildNational(results, rankings, now, homes = { teams: {} }) {
     return id;
   };
   const series = [];
+  // Clé de chaque match pour la lecture en direct (src/bfl.mjs) : série, date, matricules. Non publiée.
+  const keys = new Map();
   for (const def of NAT_SERIES) {
     const res = results.filter((r) => r.DIV === def.code && r.HOME && r.AWAY);
     const clt = rankings.filter((r) => r.DIV === def.code && r.TEAM);
@@ -109,8 +111,10 @@ export function buildNational(results, rankings, now, homes = { teams: {} }) {
         }
         const home = teamId(def.code, r.HOME);
         const away = teamId(def.code, r.AWAY);
+        const id = stableId(2000000000, `${def.code}|${date}|${r.HOME.toLowerCase()}|${r.AWAY.toLowerCase()}`);
+        keys.set(id, { code: def.code, date, mh: r.REGNUMBERHOME || null, ma: r.REGNUMBERAWAY || null });
         return {
-          id: stableId(2000000000, `${def.code}|${date}|${r.HOME.toLowerCase()}|${r.AWAY.toLowerCase()}`),
+          id,
           ref: `RBFA ${def.short} J${r.MD}`, week: int(r.MD), round: r.MD || null, date, time: r.HOUR || null,
           status, forfeit, home, away, hs: status === 'remis' ? null : hs, as: status === 'remis' ? null : as,
           // Salle : celle où l'équipe reçoit d'habitude (liste tenue à la main), sinon inconnue.
@@ -125,7 +129,9 @@ export function buildNational(results, rankings, now, homes = { teams: {} }) {
       rankingUpdatedAt: ranking.length ? now : null, calendarUpdatedAt: now, ranking, games,
     });
   }
-  return { id: 'nat', name: 'Nationale', updatedAt: now, teams, venues: {}, series };
+  const nat = { id: 'nat', name: 'Nationale', updatedAt: now, teams, venues: {}, series };
+  Object.defineProperty(nat, 'keys', { value: keys, enumerable: false });
+  return nat;
 }
 
 /** Télécharge les deux fichiers et construit la province nat. Lève une erreur en cas de problème. */
