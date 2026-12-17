@@ -42,6 +42,32 @@ test('résultat, remise, horaire, salle, rappel du matin', () => {
   assert.deepEqual(detectEvents(prev, next, EVENING).map((e) => e.kind), ['resultat', 'remise', 'horaire', 'salle']);
 });
 
+test('textes en néerlandais pour les téléphones réglés en NL', () => {
+  const prev = data([G(1, { date: '2026-12-11' }), G(2, { date: '2026-12-19' }), G(3, { date: '2026-12-19', time: '20:00' }), G(5, { date: '2026-12-12' })]);
+  const next = data([
+    G(1, { date: '2026-12-11', status: 'forfait', homeScore: 0, awayScore: 5 }),
+    G(2, { date: '2026-12-19', status: 'remis' }),
+    G(3, { date: '2026-12-20', time: '18:00' }),
+    G(5, { date: '2026-12-12' }),
+  ]);
+  const ev = detectEvents(prev, next, MORNING);
+  assert.deepEqual(ev[0].tr.nl, { title: 'Alpha 0–5 Beta', body: 'Forfait · Provinciale 1' });
+  assert.deepEqual(ev[1].tr.nl, { title: 'Wedstrijd uitgesteld', body: 'Alpha – Beta (za. 19/12) : nieuwe datum nog te bevestigen.' });
+  assert.equal(ev[2].tr.nl.title, 'Uur gewijzigd');
+  assert.equal(ev[2].tr.nl.body, 'Alpha – Beta : nu zo. 20/12 om 18u00 (eerst : za. 19/12 om 20u00).');
+  assert.deepEqual(ev[3].tr.nl, { title: 'Wedstrijd vandaag', body: '20u30 · Alpha – Beta · Salle A' });
+  const subs = [
+    { token: 'F', teams: [10], prefs: { ...PREFS, rappel: true } },
+    { token: 'N', teams: [10], prefs: { ...PREFS, rappel: true }, lang: 'nl' },
+  ];
+  const m = buildMessages(ev, subs);
+  assert.equal(m.find((x) => x.to === 'F' && x.data.kind === 'remise').title, 'Match remis');
+  assert.equal(m.find((x) => x.to === 'N' && x.data.kind === 'remise').title, 'Wedstrijd uitgesteld');
+  const recap = buildMessages([1, 2, 3, 4, 5].map((i) => ({ ...ev[0], gameId: i })), [subs[1]]);
+  assert.equal(recap[0].title, '5 nieuwtjes voor je ploegen');
+  assert.ok(recap[0].body.startsWith('Alpha 0–5 Beta'));
+});
+
 const PREFS = { resultat: true, horaire: true, salle: true, remise: true, rappel: false };
 const ev = (gameId, kind, teams = [10, 20]) => ({ gameId, kind, teams, title: `T${gameId}`, body: 'b' });
 

@@ -7,14 +7,33 @@ import { expandProvince } from './compact.mjs';
 export const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
 export const MAX_PER_DEVICE = 4; // au-delà : une seule notification récapitulative
 
-const fmtDate = (iso) => {
-  const d = new Date(`${iso}T12:00:00Z`);
-  const wd = ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'][d.getUTCDay()];
-  return `${wd} ${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+/**
+ * Textes des notifications en français et en néerlandais (langue choisie dans l'app, gardée avec l'abonnement).
+ * Les noms (équipes, séries, salles) restent ceux de la LFFS.
+ */
+const WORDS = {
+  fr: {
+    days: ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'], h: 'h', at: 'à', tbc: 'date à confirmer', tbd: 'À déterminer',
+    forfeit: 'Forfait', result: 'Résultat', postponed: 'Match remis', newDate: 'nouvelle date à confirmer',
+    timeChange: "Changement d'horaire", now: 'maintenant', before: 'avant', venueChange: 'Changement de salle', today: "Match aujourd'hui",
+    recap: (n) => `${n} nouvelles pour vos équipes`,
+  },
+  nl: {
+    days: ['zo.', 'ma.', 'di.', 'wo.', 'do.', 'vr.', 'za.'], h: 'u', at: 'om', tbc: 'datum nog te bevestigen', tbd: 'Nog te bepalen',
+    forfeit: 'Forfait', result: 'Uitslag', postponed: 'Wedstrijd uitgesteld', newDate: 'nieuwe datum nog te bevestigen',
+    timeChange: 'Uur gewijzigd', now: 'nu', before: 'eerst', venueChange: 'Andere zaal', today: 'Wedstrijd vandaag',
+    recap: (n) => `${n} nieuwtjes voor je ploegen`,
+  },
 };
-const fmtTime = (t) => (t ? t.replace(':', 'h') : '');
-const when = (g) => [g.date ? fmtDate(g.date) : 'date à confirmer', g.time ? `à ${fmtTime(g.time)}` : ''].filter(Boolean).join(' ');
-const name = (side) => side?.name ?? 'À déterminer';
+export const LANGS = Object.keys(WORDS);
+
+const fmtDate = (iso, w = WORDS.fr) => {
+  const d = new Date(`${iso}T12:00:00Z`);
+  return `${w.days[d.getUTCDay()]} ${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+};
+const fmtTime = (t, w = WORDS.fr) => (t ? t.replace(':', w.h) : '');
+const when = (g, w) => [g.date ? fmtDate(g.date, w) : w.tbc, g.time ? `${w.at} ${fmtTime(g.time, w)}` : ''].filter(Boolean).join(' ');
+const nameIn = (side, w) => side?.name ?? w.tbd;
 const scored = (g) => (g.status === 'joue' || g.status === 'forfait') && g.homeScore != null && g.awayScore != null;
 
 function index(data) {
@@ -45,30 +64,34 @@ export function detectEvents(prev, next, now = new Date()) {
   const after = index(next);
   const { date: today, hour } = brusselsToday(now);
   const events = [];
-  const push = (kind, g, title, body) => events.push({ kind, gameId: g.id, teams: [g.home?.id, g.away?.id].filter((x) => x != null), title, body });
-  const vs = (g) => `${name(g.home)} – ${name(g.away)}`;
+  // text(w) → { title, body } dans une langue ; title / body (français) restent à la racine de l'événement.
+  const push = (kind, g, text) => {
+    const tr = Object.fromEntries(LANGS.map((l) => [l, text(WORDS[l])]));
+    events.push({ kind, gameId: g.id, teams: [g.home?.id, g.away?.id].filter((x) => x != null), ...tr.fr, tr });
+  };
+  const vs = (g, w) => `${nameIn(g.home, w)} – ${nameIn(g.away, w)}`;
 
   for (const [id, g] of after) {
     const o = before.get(id);
     if (o) {
       if (scored(g) && !scored(o)) {
-        push('resultat', g, `${name(g.home)} ${g.homeScore}–${g.awayScore} ${name(g.away)}`, `${g.status === 'forfait' ? 'Forfait · ' : 'Résultat · '}${g.serie}`);
+        push('resultat', g, (w) => ({ title: `${nameIn(g.home, w)} ${g.homeScore}–${g.awayScore} ${nameIn(g.away, w)}`, body: `${g.status === 'forfait' ? w.forfeit : w.result} · ${g.serie}` }));
         continue;
       }
       if (g.status === 'remis' && o.status !== 'remis') {
-        push('remise', g, 'Match remis', `${vs(g)} (${o.date ? fmtDate(o.date) : 'date à confirmer'}) : nouvelle date à confirmer.`);
+        push('remise', g, (w) => ({ title: w.postponed, body: `${vs(g, w)} (${o.date ? fmtDate(o.date, w) : w.tbc}) : ${w.newDate}.` }));
         continue;
       }
       const upcoming = g.status === 'prevu' && g.date && g.date >= today;
       if (upcoming && o.date && (o.date !== g.date || (o.time && g.time && o.time !== g.time))) {
-        push('horaire', g, "Changement d'horaire", `${vs(g)} : maintenant ${when(g)} (avant : ${when(o)}).`);
+        push('horaire', g, (w) => ({ title: w.timeChange, body: `${vs(g, w)} : ${w.now} ${when(g, w)} (${w.before} : ${when(o, w)}).` }));
       }
       if (upcoming && o.venue?.short && g.venue?.short && o.venue.short !== g.venue.short) {
-        push('salle', g, 'Changement de salle', `${vs(g)} (${when(g)}) : ${[g.venue.name, g.venue.city].filter(Boolean).join(', ')}.`);
+        push('salle', g, (w) => ({ title: w.venueChange, body: `${vs(g, w)} (${when(g, w)}) : ${[g.venue.name, g.venue.city].filter(Boolean).join(', ')}.` }));
       }
     }
     if (hour < 12 && g.status === 'prevu' && g.date === today) {
-      push('rappel', g, "Match aujourd'hui", `${g.time ? `${fmtTime(g.time)} · ` : ''}${vs(g)}${g.venue?.name ? ` · ${g.venue.name}` : ''}`);
+      push('rappel', g, (w) => ({ title: w.today, body: `${g.time ? `${fmtTime(g.time, w)} · ` : ''}${vs(g, w)}${g.venue?.name ? ` · ${g.venue.name}` : ''}` }));
     }
   }
   return events;
@@ -89,10 +112,13 @@ export function buildMessages(events, subscriptions) {
     });
     if (!mine.length) continue;
     const base = { to: sub.token, sound: 'default', channelId: 'default', priority: 'high' };
+    // Langue de l'abonnement (français si absente : anciennes versions de l'app).
+    const lang = WORDS[sub.lang] ? sub.lang : 'fr';
+    const text = (e) => e.tr?.[lang] ?? { title: e.title, body: e.body };
     if (mine.length <= MAX_PER_DEVICE) {
-      for (const e of mine) messages.push({ ...base, title: e.title, body: e.body, data: { matchId: `m-${e.gameId}`, kind: e.kind } });
+      for (const e of mine) messages.push({ ...base, ...text(e), data: { matchId: `m-${e.gameId}`, kind: e.kind } });
     } else {
-      messages.push({ ...base, title: `${mine.length} nouvelles pour vos équipes`, body: mine.slice(0, 3).map((e) => e.title).join(' · ') + ' …', data: { kind: 'recap' } });
+      messages.push({ ...base, title: WORDS[lang].recap(mine.length), body: mine.slice(0, 3).map((e) => text(e).title).join(' · ') + ' …', data: { kind: 'recap' } });
     }
   }
   return messages;
