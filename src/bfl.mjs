@@ -195,10 +195,14 @@ export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, m
   // Meilleurs buteurs : seulement si toutes les fiches des matchs joués de la série sont lues.
   for (const s of nat.series) {
     const played = s.games.filter((g) => g.hs != null && g.status !== 'forfait');
-    if (!played.length || played.some((g) => !Array.isArray(g.goals))) continue;
+    // Un match introuvable sur le site (pas de numéro RBFA) ne bloque pas le classement s'il ne peut plus
+    // arriver : daté de plus de 3 jours, ou daté dans le futur alors qu'il a déjà un score (donnée anormale).
+    const today = String(now ?? '').slice(0, 10);
+    const lost = (g) => !g.rid && !Array.isArray(g.goals) && (g.date > today || daysBetween(g.date, today) > 3);
+    if (!played.length || played.some((g) => !Array.isArray(g.goals) && !lost(g))) continue;
     const tally = new Map();
     for (const g of played) {
-      for (const [, side, name, own] of g.goals) {
+      for (const [, side, name, own] of g.goals ?? []) {
         if (own) continue;
         const team = side === 0 ? g.home : g.away;
         const key = `${team}|${name}`;
@@ -315,4 +319,9 @@ export async function addLive(nat, prevNat, season, now, { recentOnly = false, f
     console.log(`direct RBFA : ${e.message}`);
     return null;
   }
+}
+
+/** Jours entre deux dates 'AAAA-MM-JJ' (b - a). */
+function daysBetween(a, b) {
+  return (Date.parse(b) - Date.parse(a)) / 86400000;
 }

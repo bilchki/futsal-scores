@@ -117,3 +117,13 @@ test('numéro du match sur le site gardé : fiche lue au passage suivant sans le
   await applyLive(n, { '2A': [] }, prev, { now: NOW, fetchGoals: async (id) => { asked.push(id); return Array(21).fill([1, 0, 'X. Y']); } });
   assert.deepEqual([asked, game(n).rid, game(n).goals.length], [['7546004'], '7546004', 21]);
 });
+
+test('meilleurs buteurs : un match introuvable sur le site et daté dans le futur ne bloque pas la série', async () => {
+  const n = nat([row()]);
+  await applyLive(n, { '2A': [live()] }, null, { now: NOW, fetchGoals: async () => Array(21).fill([1, 0, 'X. Y']) });
+  const s = n.series[0];
+  s.games.push({ id: 99, date: '2027-01-08', time: '20:00', status: 'joue', hs: 0, as: 2, home: s.games[0].home, away: s.games[0].away });
+  delete s.scorers;
+  await applyLive(n, { '2A': [live()] }, JSON.parse(JSON.stringify(n)), { now: NOW, fetchGoals: async () => [] });
+  assert.ok(n.series[0].scorers, 'classement présent');
+});
