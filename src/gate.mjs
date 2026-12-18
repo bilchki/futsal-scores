@@ -9,6 +9,8 @@
  * Heures de Bruxelles (les matchs sont publiés en heure locale).
  */
 
+import { CATCHUP_THRESHOLD, missingGoals } from './bfl.mjs';
+
 /** Date et heure de Bruxelles d'un instant : { date: 'AAAA-MM-JJ', minutes: minutes depuis minuit }. */
 export function brussels(at) {
   const parts = Object.fromEntries(
@@ -46,12 +48,15 @@ export function decide(data, now = new Date()) {
     }
   }
   const hour = Math.floor(brussels(now).minutes / 60);
-  const need = recent > 0 ? (hour >= 20 ? 12 : 25) : old > 0 && hour >= 8 && hour < 23 ? 120 : 840;
+  let need = recent > 0 ? (hour >= 20 ? 12 : 25) : old > 0 && hour >= 8 && hour < 23 ? 120 : 840;
+  // Buts des matchs nationaux à rattraper (src/bfl.mjs) : un passage toutes les 30 min, même la nuit.
+  const catchup = missingGoals((data?.provinces ?? []).find((p) => p.id === 'nat')) > CATCHUP_THRESHOLD;
+  if (catchup) need = Math.min(need, 30);
   // Relevé « scores » (quelques pages) quand des matchs attendent leur score ; relevé complet
   // (toutes les séries, classements, calendrier) au moins une fois toutes les 20 h.
   const completeAge = data?.completeAt ? Math.floor((now.getTime() - Date.parse(data.completeAt)) / 60000) : Infinity;
   const mode = need < 840 && completeAge < 20 * 60 ? 'scores' : 'complet';
-  return { go: age >= need, age, need, recent, old, mode };
+  return { go: age >= need, age, need, recent, old, mode, catchup };
 }
 
 /** Matchs terminés (1 à 36 h après le coup d'envoi) sans score, par province lffs.eu : { bbw: Set(ids) }. */
@@ -82,7 +87,7 @@ if (import.meta.url === `file://${process.argv[1]?.replace(/\\/g, '/').replace(/
       /* pas de données publiées : on relève */
     }
     const r = decide(data);
-    console.log(`Données de il y a ${r.age} min · matchs en attente de score : ${r.recent} récents, ${r.old} plus anciens · seuil ${r.need} min → ${r.go ? `relevé ${r.mode}` : 'rien à faire'}`);
+    console.log(`Données de il y a ${r.age} min · matchs en attente de score : ${r.recent} récents, ${r.old} plus anciens${r.catchup ? ' · rattrapage des buteurs nationaux' : ''} · seuil ${r.need} min → ${r.go ? `relevé ${r.mode}` : 'rien à faire'}`);
     console.log(`go=${r.go}`);
     console.log(`mode=${r.mode}`);
   });

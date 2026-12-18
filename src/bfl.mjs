@@ -37,8 +37,18 @@ export const BFL_SERIES = {
   },
 };
 
-/** Fiches de match lues au plus par passage rapide (une requête par seconde) ; 150 au passage complet. Le reste au passage suivant. */
+/** Fiches de match lues au plus par passage (une requête par seconde) : 60 en temps normal, 300 en rattrapage. */
 export const MAX_DETAILS = 60;
+export const MAX_DETAILS_CATCHUP = 300;
+/** Au-delà de ce nombre de matchs joués sans buts, on est en rattrapage (voir aussi src/gate.mjs). */
+export const CATCHUP_THRESHOLD = 20;
+
+/** Matchs nationaux joués (hors forfait) dont on n'a pas encore les buts, dans des données publiées. */
+export function missingGoals(nat) {
+  let n = 0;
+  for (const s of nat?.series ?? []) for (const g of s.games ?? []) if (g.hs != null && g.status !== 'forfait' && !Array.isArray(g.goals)) n++;
+  return n;
+}
 const SCORERS_SHOWN = 50;
 const UA = 'futsal-scores (application Futsal BE ; scores et buteurs des divisions nationales)';
 
@@ -261,7 +271,9 @@ export async function addLive(nat, prevNat, season, now, { recentOnly = false, f
     console.log(`direct RBFA : identifiants des séries pour ${BFL_SERIES.season}, saison actuelle ${season} → à relever (src/bfl.mjs)`);
   }
   // Passage rapide (soir de match) : seulement les 10 derniers jours. Passage complet : toute la saison.
-  const windows = recentOnly ? recentWindow(now) : seasonWindows(season, now);
+  // Rattrapage (beaucoup de fiches manquantes) : toute la saison et 300 fiches, même en passage rapide.
+  const catchup = missingGoals(prevNat) > CATCHUP_THRESHOLD || !prevNat;
+  const windows = recentOnly && !catchup ? recentWindow(now) : seasonWindows(season, now);
   const live = {};
   let failed = 0;
   for (const [code, seriesId] of Object.entries(BFL_SERIES.ids)) {
@@ -285,7 +297,7 @@ export async function addLive(nat, prevNat, season, now, { recentOnly = false, f
     return goalsOf(await query(BFL_QUERIES.match, { matchId: String(matchId), language: 'fr' }, fetchImpl));
   };
   try {
-    const r = await applyLive(nat, live, prevNat, { fetchGoals, now, season, maxDetails: recentOnly ? MAX_DETAILS : 150 });
+    const r = await applyLive(nat, live, prevNat, { fetchGoals, now, season, maxDetails: catchup ? MAX_DETAILS_CATCHUP : MAX_DETAILS });
     console.log(
       `direct RBFA : ${r.scores} score(s) en avance sur les fichiers, ${r.kept} gardé(s) du passage précédent, ` +
         `${r.unmatched} match(s) non reconnu(s) ; fiches lues ${r.goalsRead}, gardées ${r.goalsKept}, en attente ${r.waiting}` +

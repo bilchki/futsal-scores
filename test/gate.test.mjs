@@ -87,3 +87,12 @@ test('fusion : province sautée gardée telle quelle, date du dernier relevé co
   assert.deepEqual(second.data.provinces.find((p) => p.id === 'bbw'), first.data.provinces.find((p) => p.id === 'bbw'));
   assert.match(second.report.join('\n'), /bbw: aucun match en attente de score, inchangé/);
 });
+
+test('rattrapage des buteurs nationaux : un passage toutes les 30 min, même la nuit', async () => {
+  const { decide } = await import('../src/gate.mjs');
+  const played = (n, goals) => Array.from({ length: n }, (_, i) => ({ id: i, date: '2026-11-01', time: '20:00', status: 'joue', hs: 1, as: 0, ...(goals ? { goals: [[1, 0, 'X. Y']] } : {}) }));
+  const at = (games) => ({ updatedAt: '2026-12-18T00:00:00Z', completeAt: '2026-12-17T20:00:00Z', provinces: [{ id: 'nat', series: [{ games }] }] });
+  const night = new Date('2026-12-18T00:35:00Z'); // 1h35 à Bruxelles
+  assert.deepEqual([decide(at(played(30)), night).go, decide(at(played(30)), night).need], [true, 30]);
+  assert.equal(decide(at([...played(30, true), ...played(5)]), night).go, false);
+});
