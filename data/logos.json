@@ -2,17 +2,22 @@
   "20169": {
     "club": "F.T. De Gemeenschap Sint-Niklaas",
     "accord": "2026-12-18",
-    "source": "fichier envoyé par le club, tel quel"
+    "source": "fichier envoyé par le club, recadré (fond gardé)"
   },
   "23550": {
     "club": "ZVK Eisden-Dorp",
     "accord": "2026-12-18",
     "source": "fichier envoyé par le club (mail), tel quel"
   },
+  "25736": {
+    "club": "Futsal Topsport Antwerpen",
+    "accord": "2026-12-18",
+    "source": "logo officiel RBFA (petit) en attendant le SVG envoyé par mail"
+  },
   "27768": {
     "club": "Union Oasis Forest",
     "accord": "2026-12-18",
-    "source": "fichier envoyé par le club à Bilal, tel quel"
+    "source": "fichier envoyé par le club à Bilal, recadré (fond gardé)"
   },
-  "_note": "Logos publiés UNIQUEMENT avec l'accord écrit du club (preuve gardée par Bilal). Clé = matricule RBFA du club. RÈGLE : le fichier envoyé par le club est publié TEL QUEL (aucun recadrage, détourage ni retouche ; seulement converti en PNG et réduit à 512 px max). Retrait sur simple demande : supprimer la ligne et le fichier site/logos/<matricule>.png."
+  "_note": "Logos publiés UNIQUEMENT avec l'accord écrit du club (preuve gardée par Bilal). Clé = matricule RBFA du club. RÈGLE : ne jamais toucher à l'intégrité du logo (couleurs, fond, éléments) ; recadrer ou redimensionner pour la qualité est permis (PNG, 512 px max). Retrait sur simple demande : supprimer la ligne et le fichier site/logos/<matricule>.png."
 }
