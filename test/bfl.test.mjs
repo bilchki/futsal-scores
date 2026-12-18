@@ -105,3 +105,15 @@ test('limite de fiches par passage et arrêt à la première erreur', async () =
   assert.equal(r.waiting, 1);
   assert.equal(n.series[0].scorers, undefined);
 });
+
+test('numéro du match sur le site gardé : fiche lue au passage suivant sans le calendrier', async () => {
+  const first = nat([row()]);
+  await applyLive(first, { '2A': [live()] }, null, { now: NOW, maxDetails: 0, fetchGoals: async () => [] });
+  assert.equal(game(first).rid, '7546004');
+  assert.equal(game(first).goals, undefined);
+  const prev = JSON.parse(JSON.stringify(first));
+  const n = nat([row()]);
+  const asked = [];
+  await applyLive(n, { '2A': [] }, prev, { now: NOW, fetchGoals: async (id) => { asked.push(id); return Array(21).fill([1, 0, 'X. Y']); } });
+  assert.deepEqual([asked, game(n).rid, game(n).goals.length], [['7546004'], '7546004', 21]);
+});

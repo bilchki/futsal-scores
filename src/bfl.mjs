@@ -37,9 +37,10 @@ export const BFL_SERIES = {
   },
 };
 
-/** Fiches de match lues au plus par passage (une requête par seconde) : 60 en temps normal, 300 en rattrapage. */
+/** Fiches de match lues au plus par passage (une requête par seconde) : 60 en temps normal, 40 en rattrapage
+ * (rattrapage étalé : un passage toutes les 30 min, voir src/gate.mjs). */
 export const MAX_DETAILS = 60;
-export const MAX_DETAILS_CATCHUP = 300;
+export const MAX_DETAILS_CATCHUP = 40;
 /** Au-delà de ce nombre de matchs joués sans buts, on est en rattrapage (voir aussi src/gate.mjs). */
 export const CATCHUP_THRESHOLD = 20;
 
@@ -141,6 +142,8 @@ export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, m
         continue;
       }
       rid.set(g.id, m.id);
+      // Numéro du match sur le site, publié : les passages suivants lisent sa fiche sans relire tout le calendrier.
+      g.rid = String(m.id);
       const sc = finishedScore(m);
       if (sc && g.hs == null && g.status !== 'forfait') {
         g.hs = sc[0];
@@ -153,6 +156,7 @@ export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, m
 
     for (const g of games) {
       const p = prevGames.get(g.id);
+      if (!g.rid && p?.rid) g.rid = p.rid;
       // Score déjà reçu du site au passage précédent : on le garde même si le site ne répond pas cette fois
       // (sinon le score disparaîtrait puis reviendrait, avec une deuxième notification).
       if (g.hs == null && p?.hs != null && p?.as != null && g.status !== 'remis' && g.status !== 'forfait') {
@@ -165,8 +169,8 @@ export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, m
       if (Array.isArray(p?.goals) && p.hs === g.hs && p.as === g.as) {
         g.goals = p.goals;
         report.goalsKept++;
-      } else if (rid.has(g.id)) {
-        queue.push({ g, id: rid.get(g.id) });
+      } else if (rid.has(g.id) || g.rid) {
+        queue.push({ g, id: rid.get(g.id) ?? g.rid });
       }
     }
   }
@@ -273,7 +277,10 @@ export async function addLive(nat, prevNat, season, now, { recentOnly = false, f
   // Passage rapide (soir de match) : seulement les 10 derniers jours. Passage complet : toute la saison.
   // Rattrapage (beaucoup de fiches manquantes) : toute la saison et 300 fiches, même en passage rapide.
   const catchup = missingGoals(prevNat) > CATCHUP_THRESHOLD || !prevNat;
-  const windows = recentOnly && !catchup ? recentWindow(now) : seasonWindows(season, now);
+  // Toute la saison seulement si des matchs sans buts n'ont pas encore leur numéro sur le site
+  // (premier rattrapage) ou au passage complet ; sinon les 10 derniers jours suffisent.
+  const unknown = (prevNat?.series ?? []).some((x) => (x.games ?? []).some((g) => g.hs != null && g.status !== 'forfait' && !Array.isArray(g.goals) && !g.rid));
+  const windows = recentOnly && !(catchup && (unknown || !prevNat)) ? recentWindow(now) : seasonWindows(season, now);
   const live = {};
   let failed = 0;
   for (const [code, seriesId] of Object.entries(BFL_SERIES.ids)) {
