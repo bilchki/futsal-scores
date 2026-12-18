@@ -1,4 +1,9 @@
 {
+  "20151": {
+    "club": "ROAM Hasselt",
+    "accord": "2026-12-18",
+    "source": "logo officiel RBFA (accord donné à Bilal par WhatsApp) en attendant le fichier du club"
+  },
   "20169": {
     "club": "F.T. De Gemeenschap Sint-Niklaas",
     "accord": "2026-12-18",
@@ -9,10 +14,20 @@
     "accord": "2026-12-18",
     "source": "fichier envoyé par le club (mail), tel quel"
   },
+  "25239": {
+    "club": "Bouraza FT Brussels",
+    "accord": "2026-12-18",
+    "source": "logo officiel RBFA (accord donné à Bilal par WhatsApp) en attendant le fichier du club"
+  },
   "25736": {
     "club": "Futsal Topsport Antwerpen",
     "accord": "2026-12-18",
     "source": "logo officiel RBFA (petit) en attendant le SVG envoyé par mail"
+  },
+  "26041": {
+    "club": "Real Elmos Herentals",
+    "accord": "2026-12-18",
+    "source": "logo officiel RBFA (accord donné à Bilal par WhatsApp) en attendant le fichier du club"
   },
   "27768": {
     "club": "Union Oasis Forest",
