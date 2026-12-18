@@ -1,7 +1,7 @@
 /**
  * Logos des clubs nationaux : publiés SEULEMENT pour les clubs qui l'ont accepté par écrit
- * (liste data/logos.json, clé = matricule RBFA ; fichiers site/logos/<matricule>.png, 256 × 256,
- * prêts à être affichés dans un rond). Retrait sur demande du club : supprimer la ligne et le fichier.
+ * (liste data/logos.json, clé = matricule RBFA ; fichiers site/logos/<matricule>.png, 256 × 256, fond transparent,
+ * détourés : affichés seuls, sans rond). Retrait sur demande du club : supprimer la ligne et le fichier.
  * L'adresse publiée est relative au fichier de données (logos/20169.png?v=…), avec une empreinte
  * du fichier pour que l'app recharge un logo modifié.
  */

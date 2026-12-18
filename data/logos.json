@@ -1,5 +1,18 @@
 {
-  "_note": "Logos publiés UNIQUEMENT avec l'accord écrit du club (preuve gardée dans la boîte futsalbe.app). Clé = matricule RBFA du club. Retrait sur simple demande : supprimer la ligne et le fichier site/logos/<matricule>.png.",
-  "20169": { "club": "F.T. De Gemeenschap Sint-Niklaas", "accord": "2026-12-18", "source": "fichier envoyé par le club" },
-  "23550": { "club": "ZVK Eisden-Dorp", "accord": "2026-12-18", "source": "logo officiel du club (RBFA), utilisation acceptée par le club" }
+  "20169": {
+    "club": "F.T. De Gemeenschap Sint-Niklaas",
+    "accord": "2026-12-18",
+    "source": "fichier envoyé par le club"
+  },
+  "23550": {
+    "club": "ZVK Eisden-Dorp",
+    "accord": "2026-12-18",
+    "source": "logo officiel du club (RBFA), utilisation acceptée par le club"
+  },
+  "27768": {
+    "club": "Union Oasis Forest",
+    "accord": "2026-12-18",
+    "source": "logo envoyé par le club à Bilal (hors e-mail)"
+  },
+  "_note": "Logos publiés UNIQUEMENT avec l'accord écrit du club (preuve gardée dans la boîte futsalbe.app). Clé = matricule RBFA du club. Retrait sur simple demande : supprimer la ligne et le fichier site/logos/<matricule>.png. Fichiers détourés (fond transparent) : le logo s'affiche seul, sans rond."
 }
