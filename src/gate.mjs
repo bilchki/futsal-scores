@@ -87,7 +87,7 @@ if (import.meta.url === `file://${process.argv[1]?.replace(/\\/g, '/').replace(/
       /* pas de données publiées : on relève */
     }
     const r = decide(data);
-    console.log(`Données de il y a ${r.age} min · matchs en attente de score : ${r.recent} récents, ${r.old} plus anciens${r.catchup ? ' · rattrapage des buteurs nationaux' : ''} · seuil ${r.need} min → ${r.go ? `relevé ${r.mode}` : 'rien à faire'}`);
+    console.log(`Données de il y a ${r.age} min · matchs en attente de score : ${r.recent} récents, ${r.old} plus anciens${r.catchup ? ' · rattrapage des fiches nationales (buts, cartons)' : ''} · seuil ${r.need} min → ${r.go ? `relevé ${r.mode}` : 'rien à faire'}`);
     console.log(`go=${r.go}`);
     console.log(`mode=${r.mode}`);
   });

@@ -4,7 +4,10 @@
  * dès que le score est encodé. On s'en sert pour :
  *   - les scores des matchs terminés que les fichiers n'ont pas encore ;
  *   - les buts de chaque match (minute, buteur : initiale du prénom + nom, rien d'autre) ;
- *   - les meilleurs buteurs de chaque série, calculés à partir de ces buts.
+ *   - les meilleurs buteurs de chaque série, calculés à partir de ces buts ;
+ *   - les cartons des joueurs (séries seniors seulement : D1, D2A, D2B, D1 Dames), lus sur la même fiche :
+ *     cartons de chaque match et total par joueur et par équipe. Jamais ceux des entraîneurs, ni des U21 et
+ *     des jeunes (joueurs mineurs).
  * Les fichiers restent la base (calendrier, classements, forfaits). En cas de problème avec le site,
  * on garde ce que la version précédente avait déjà reçu, et rien ne casse.
  *
@@ -44,10 +47,21 @@ export const MAX_DETAILS_CATCHUP = 40;
 /** Au-delà de ce nombre de matchs joués sans buts, on est en rattrapage (voir aussi src/gate.mjs). */
 export const CATCHUP_THRESHOLD = 20;
 
-/** Matchs nationaux joués (hors forfait) dont on n'a pas encore les buts, dans des données publiées. */
+/** Séries dont on garde les cartons : seniors seulement (codes des fichiers RBFA). */
+export const CARD_SERIES = new Set(['1', '2A', '2B', 'D1A']);
+/** Même chose, d'après le nom de la série publiée (pour les données déjà publiées, sans code). */
+const isCardSerie = (s) => /^division (1|2a|2b|1 dames)$/i.test(String(s?.name ?? '').trim());
+
+/** Matchs nationaux joués (hors forfait) dont on n'a pas encore la fiche (buts, et cartons pour les seniors). */
 export function missingGoals(nat) {
   let n = 0;
-  for (const s of nat?.series ?? []) for (const g of s.games ?? []) if (g.hs != null && g.status !== 'forfait' && !Array.isArray(g.goals)) n++;
+  for (const s of nat?.series ?? []) {
+    const cards = isCardSerie(s);
+    for (const g of s.games ?? []) {
+      if (g.hs == null || g.status === 'forfait') continue;
+      if (!Array.isArray(g.goals) || (cards && g.rid && !Array.isArray(g.cards))) n++;
+    }
+  }
   return n;
 }
 const SCORERS_SHOWN = 50;
@@ -85,6 +99,33 @@ export function goalsOf(detail) {
   return out.sort((a, b) => (a[0] ?? 99) - (b[0] ?? 99));
 }
 
+const CARD_KIND = { yellow: 'Y', yellowred: 'YR', red: 'R' };
+
+/**
+ * Cartons des JOUEURS d'une fiche : [[minute, côté, joueur, 'Y' jaune | 'YR' deuxième jaune | 'R' rouge]], par minute.
+ * Un carton dont le nom n'est pas dans la composition de l'équipe (entraîneur, délégué) est ignoré.
+ */
+export function cardsOf(detail) {
+  const players = [new Set(), new Set()];
+  const key = (p) => `${String(p?.firstName ?? '').trim().toLowerCase()}|${String(p?.lastName ?? '').replace(/\s+/g, ' ').trim().toLowerCase()}`;
+  for (const row of [...(detail?.lineup ?? []), ...(detail?.substitutes ?? [])]) {
+    if (row?.home?.lastName) players[0].add(key(row.home));
+    if (row?.away?.lastName) players[1].add(key(row.away));
+  }
+  const out = [];
+  for (const e of detail?.events ?? []) {
+    for (const [side, list] of [[0, e.home], [1, e.away]]) {
+      for (const x of list ?? []) {
+        const kind = CARD_KIND[String(x.kind ?? '').toLowerCase()];
+        if (!kind || !players[side].has(key(x))) continue;
+        const name = shortName(x.firstName, x.lastName);
+        if (name) out.push([e.minute ?? null, side, name, kind]);
+      }
+    }
+  }
+  return out.sort((a, b) => (a[0] ?? 99) - (b[0] ?? 99));
+}
+
 const finishedScore = (m) => {
   const o = m?.outcome;
   if (m?.state !== 'finished' || o?.status !== 'finished') return null;
@@ -106,7 +147,7 @@ const dayDiff = (a, b) => Math.abs(Date.parse(`${a}T00:00:00Z`) - Date.parse(`${
 export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, maxDetails = MAX_DETAILS } = {}) {
   const prevGames = new Map();
   for (const s of prevNat?.series ?? []) for (const g of s.games ?? []) prevGames.set(g.id, g);
-  const report = { scores: 0, kept: 0, unmatched: 0, goalsRead: 0, goalsKept: 0, scorers: [] };
+  const report = { scores: 0, kept: 0, unmatched: 0, goalsRead: 0, goalsKept: 0, cardsRead: 0, scorers: [], cards: [] };
   const queue = [];
   const codeOf = Object.fromEntries([...(nat.keys ?? new Map()).values()].map((k) => [k.code, true]));
 
@@ -166,24 +207,40 @@ export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, m
         report.kept++;
       }
       if (g.hs == null || g.status === 'forfait') continue;
+      const wantCards = CARD_SERIES.has(code);
       if (Array.isArray(p?.goals) && p.hs === g.hs && p.as === g.as) {
         g.goals = p.goals;
+        if (wantCards && Array.isArray(p.cards)) g.cards = p.cards;
         report.goalsKept++;
+        // Fiche déjà lue avant qu'on garde les cartons : relue une fois pour eux.
+        if (wantCards && !g.cards && (rid.has(g.id) || g.rid)) queue.push({ g, id: rid.get(g.id) ?? g.rid, cards: true, cardsOnly: true });
       } else if (rid.has(g.id) || g.rid) {
-        queue.push({ g, id: rid.get(g.id) ?? g.rid });
+        queue.push({ g, id: rid.get(g.id) ?? g.rid, cards: wantCards });
       }
     }
   }
 
   // Fiches de match : les plus récentes d'abord.
   queue.sort((a, b) => `${b.g.date} ${b.g.time ?? ''}`.localeCompare(`${a.g.date} ${a.g.time ?? ''}`));
-  for (const { g, id } of queue.slice(0, maxDetails)) {
+  for (const { g, id, cards: wantCards, cardsOnly } of queue.slice(0, maxDetails)) {
     try {
-      const goals = await fetchGoals(id);
+      // fetchGoals renvoie { goals, cards } (ou seulement la liste des buts : aucun carton).
+      const res = await fetchGoals(id);
+      const goals = Array.isArray(res) ? res : (res?.goals ?? []);
+      const cards = Array.isArray(res) ? [] : (res?.cards ?? []);
+      if (cardsOnly) {
+        g.cards = cards;
+        report.cardsRead++;
+        report.goalsRead++;
+        continue;
+      }
       // Feuille de match pas encore complète (moins de buts que le score) : on réessaiera plus tard.
       // Après 3 jours, on garde la fiche telle quelle (certaines ne seront jamais complètes).
       const old = g.date && now && dayDiff(g.date, String(now).slice(0, 10)) > 3;
-      if (goals.length >= (g.hs ?? 0) + (g.as ?? 0) || old) g.goals = goals;
+      if (goals.length >= (g.hs ?? 0) + (g.as ?? 0) || old) {
+        g.goals = goals;
+        if (wantCards) g.cards = cards;
+      }
       report.goalsRead++;
     } catch (e) {
       report.error = e.message;
@@ -223,6 +280,46 @@ export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, m
       }),
     };
     report.scorers.push(s.short);
+  }
+
+  // Cartons (seniors) : seulement si toutes les fiches des matchs joués de la série ont leurs cartons.
+  for (const s of nat.series) {
+    const code = nat.keys?.get(s.games[0]?.id)?.code;
+    if (!CARD_SERIES.has(code)) continue;
+    const today = String(now ?? '').slice(0, 10);
+    const played = s.games.filter((g) => g.hs != null && g.status !== 'forfait');
+    const lost = (g) => !g.rid && !Array.isArray(g.cards) && (g.date > today || daysBetween(g.date, today) > 3);
+    if (!played.length || played.some((g) => !Array.isArray(g.cards) && !lost(g))) continue;
+    const players = new Map();
+    const teams = new Map();
+    for (const t of s.ranking ?? []) if (t.teamId != null) teams.set(t.teamId, { team: t.teamId, y: 0, r: 0 });
+    for (const g of played) {
+      for (const [, side, name, kind] of g.cards ?? []) {
+        const team = side === 0 ? g.home : g.away;
+        const key = `${team}|${name}`;
+        const p = players.get(key) ?? { name, team, y: 0, r: 0 };
+        const t = teams.get(team) ?? { team, y: 0, r: 0 };
+        // Deuxième jaune (« YR ») : compté comme un rouge (exclusion), pas comme un jaune de plus.
+        if (kind === 'Y') { p.y++; t.y++; } else { p.r++; t.r++; }
+        players.set(key, p);
+        teams.set(team, t);
+      }
+    }
+    const teamName = (id) => nat.teams[String(id)]?.name ?? '';
+    s.cards = {
+      updatedAt: now,
+      season: season ?? null,
+      source: { label: 'Belgian Futsal League (RBFA)', url: 'https://belgianfutsalleague.be' },
+      // Joueur : [nom, [id équipe], [nom équipe], jaunes, rouges] ; rouges puis jaunes d'abord.
+      rows: [...players.values()]
+        .sort((a, b) => b.r - a.r || b.y - a.y || a.name.localeCompare(b.name, 'fr'))
+        .map((p) => [p.name, [p.team], [teamName(p.team)], p.y, p.r]),
+      // Équipe (fair-play) : [id, nom, jaunes, rouges] ; points 1 par jaune, 3 par rouge, le moins d'abord.
+      teams: [...teams.values()]
+        .sort((a, b) => a.y + 3 * a.r - (b.y + 3 * b.r) || a.r - b.r || teamName(a.team).localeCompare(teamName(b.team), 'fr'))
+        .map((t) => [t.team, teamName(t.team), t.y, t.r]),
+    };
+    report.cards.push(s.short);
   }
   return report;
 }
@@ -305,14 +402,16 @@ export async function addLive(nat, prevNat, season, now, { recentOnly = false, f
   }
   const fetchGoals = async (matchId) => {
     await pause(1000);
-    return goalsOf(await query(BFL_QUERIES.match, { matchId: String(matchId), language: 'fr' }, fetchImpl));
+    const detail = await query(BFL_QUERIES.match, { matchId: String(matchId), language: 'fr' }, fetchImpl);
+    return { goals: goalsOf(detail), cards: cardsOf(detail) };
   };
   try {
     const r = await applyLive(nat, live, prevNat, { fetchGoals, now, season, maxDetails: catchup ? MAX_DETAILS_CATCHUP : MAX_DETAILS });
     console.log(
       `direct RBFA : ${r.scores} score(s) en avance sur les fichiers, ${r.kept} gardé(s) du passage précédent, ` +
         `${r.unmatched} match(s) non reconnu(s) ; fiches lues ${r.goalsRead}, gardées ${r.goalsKept}, en attente ${r.waiting}` +
-        `${r.error ? ` (arrêt : ${r.error})` : ''} ; buteurs : ${r.scorers.join(', ') || 'aucune série complète'}`,
+        `${r.error ? ` (arrêt : ${r.error})` : ''} ; buteurs : ${r.scorers.join(', ') || 'aucune série complète'}` +
+        ` ; cartons : ${r.cards.join(', ') || 'aucune série complète'} (${r.cardsRead} fiche(s) relue(s) pour eux)`,
     );
     return r;
   } catch (e) {

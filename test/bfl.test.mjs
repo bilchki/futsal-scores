@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { buildNational } from '../src/rbfa.mjs';
-import { applyLive, goalsOf, matricule, recentWindow, seasonWindows, shortName } from '../src/bfl.mjs';
+import { applyLive, cardsOf, goalsOf, matricule, missingGoals, recentWindow, seasonWindows, shortName } from '../src/bfl.mjs';
 
 const row = (o) => ({ DIV: '2A', DATE: '16/12/2026', HOUR: '22:00', HOME: 'Thulin', AWAY: 'Dendermonde', RH: '', RA: '', STATUS: '', MD: '10', REGNUMBERHOME: '27605', REGNUMBERAWAY: '27699', ...o });
 const team = (mat) => ({ id: 't', name: 'x', logo: `https://belgianfootball.s3.eu-central-1.amazonaws.com/s3fs-public/rbfa/img/logos/clubs/${mat}.jpg` });
@@ -126,4 +126,52 @@ test('meilleurs buteurs : un match introuvable sur le site et daté dans le futu
   delete s.scorers;
   await applyLive(n, { '2A': [live()] }, JSON.parse(JSON.stringify(n)), { now: NOW, fetchGoals: async () => [] });
   assert.ok(n.series[0].scorers, 'classement présent');
+});
+
+const CARD_DETAIL = {
+  lineup: [{ home: { firstName: 'Ali', lastName: 'Ben' }, away: { firstName: 'Jamal', lastName: 'El Madani' } }],
+  substitutes: [{ home: { firstName: 'Tom', lastName: 'Peeters' }, away: null }],
+  events: [
+    { minute: 30, home: [{ firstName: 'Tom', lastName: 'Peeters', kind: 'yellowred' }], away: [] },
+    { minute: 12, home: [{ firstName: 'Karim', lastName: 'Coach', kind: 'yellow' }], away: [{ firstName: 'Jamal', lastName: 'El Madani', kind: 'yellow' }] },
+    { minute: 20, home: [{ firstName: 'Ali', lastName: 'Ben', kind: 'red' }, { firstName: 'Ali', lastName: 'Ben', kind: 'goal' }], away: [] },
+  ],
+};
+
+test('cartons d\'une fiche : joueurs seulement, entraîneur ignoré', () => {
+  assert.deepEqual(cardsOf(CARD_DETAIL), [[12, 1, 'J. El Madani', 'Y'], [20, 0, 'A. Ben', 'R'], [30, 0, 'T. Peeters', 'YR']]);
+  assert.deepEqual(cardsOf({}), []);
+});
+
+test('cartons : gardés par match et totalisés par joueur et par équipe (seniors)', async () => {
+  const n = nat([row()]);
+  const cards = cardsOf(CARD_DETAIL);
+  const r = await applyLive(n, { '2A': [live()] }, null, { now: NOW, season: '2026-2027', fetchGoals: async () => ({ goals: Array(21).fill([1, 0, 'X. Y']), cards }) });
+  const s = n.series[0];
+  assert.deepEqual(game(n).cards, cards);
+  assert.deepEqual(r.cards, [s.short]);
+  assert.deepEqual(s.cards.rows.map((x) => [x[0], x[3], x[4]]), [['A. Ben', 0, 1], ['T. Peeters', 0, 1], ['J. El Madani', 1, 0]]);
+  // Fair-play : la visiteuse (1 jaune = 1 point) avant la visitée (2 rouges = 6 points).
+  assert.deepEqual(s.cards.teams.map((t) => [t[0], t[2], t[3]]), [[game(n).away, 1, 0], [game(n).home, 0, 2]]);
+});
+
+test('cartons : fiche déjà lue pour les buts, relue une fois pour les cartons', async () => {
+  const first = nat([row()]);
+  await applyLive(first, { '2A': [live()] }, null, { now: NOW, fetchGoals: async () => Array(21).fill([1, 0, 'X. Y']) });
+  const prev = JSON.parse(JSON.stringify(first));
+  for (const g of prev.series[0].games) delete g.cards;
+  delete prev.series[0].cards;
+  assert.equal(missingGoals(prev), 1, 'fiche à relire pour les cartons');
+  const n = nat([row()]);
+  const asked = [];
+  const r = await applyLive(n, { '2A': [] }, prev, { now: NOW, fetchGoals: async (id) => { asked.push(id); return { goals: [], cards: [[3, 1, 'J. El Madani', 'Y']] }; } });
+  assert.deepEqual([asked, game(n).goals.length, game(n).cards.length, r.cardsRead], [['7546004'], 21, 1, 1]);
+});
+
+test('cartons : rien pour les jeunes (joueurs mineurs)', async () => {
+  const n = nat([row({ DIV: '17A' })]);
+  await applyLive(n, { '17A': [live()] }, null, { now: NOW, fetchGoals: async () => ({ goals: Array(21).fill([1, 0, 'X. Y']), cards: [[3, 1, 'J. El Madani', 'Y']] }) });
+  assert.equal(game(n).goals.length, 21);
+  assert.equal(game(n).cards, undefined);
+  assert.equal(n.series[0].cards, undefined);
 });
