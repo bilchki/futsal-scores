@@ -17,6 +17,7 @@ import { applyGeo, loadGeo } from './geo.mjs';
 import { fetchNational } from './rbfa.mjs';
 import { addScorers } from './buteurs.mjs';
 import { addLive } from './bfl.mjs';
+import { applyLogos, readLogos } from './logos.mjs';
 import { pendingByProvince } from './gate.mjs';
 
 const OUT = process.env.OUT ?? 'public/donnees.json';
@@ -116,6 +117,9 @@ async function addNational(d, prev) {
     // Avant Futsal Belgium : la D1 n'y est lue que si le direct n'a pas encore tous les buts.
     await addLive(nat, prevNat, d.season, d.updatedAt, { recentOnly: scoresOnly });
     if (!nat.series.find((s) => s.id === 99000)?.scorers) await addScorers(nat, prevNat, d.season, d.updatedAt);
+    // Logos des clubs qui l'ont accepté (data/logos.json, fichiers dans site/logos/).
+    const nLogos = applyLogos(nat, readLogos());
+    console.log(`nat: ${nLogos} équipe(s) avec le logo de leur club (accord écrit)`);
   } catch (e) {
     nat = (prev?.provinces ?? []).find((p) => p.id === 'nat') ?? null;
     console.log(`nat: lecture RBFA impossible (${e.message}), version précédente ${nat ? 'conservée' : 'absente'}`);

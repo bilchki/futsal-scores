@@ -87,6 +87,7 @@ jobs:
         run: |
           npm run update
           cp site/*.html public/
+          mkdir -p public/logos && cp site/logos/*.png public/logos/
 
       - uses: actions/upload-pages-artifact@v3
         if: steps.gate.outputs.go == 'true'

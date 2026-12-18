@@ -84,6 +84,8 @@ export function buildNational(results, rankings, now, homes = { teams: {} }) {
   const series = [];
   // Clé de chaque match pour la lecture en direct (src/bfl.mjs) : série, date, matricules. Non publiée.
   const keys = new Map();
+  // Matricule du club de chaque équipe (logos autorisés, src/logos.mjs). Non publié.
+  const mats = new Map();
   for (const def of NAT_SERIES) {
     const res = results.filter((r) => r.DIV === def.code && r.HOME && r.AWAY);
     const clt = rankings.filter((r) => r.DIV === def.code && r.TEAM);
@@ -113,6 +115,8 @@ export function buildNational(results, rankings, now, homes = { teams: {} }) {
         const away = teamId(def.code, r.AWAY);
         const id = stableId(2000000000, `${def.code}|${date}|${r.HOME.toLowerCase()}|${r.AWAY.toLowerCase()}`);
         keys.set(id, { code: def.code, date, mh: r.REGNUMBERHOME || null, ma: r.REGNUMBERAWAY || null });
+        if (r.REGNUMBERHOME) mats.set(home, String(r.REGNUMBERHOME));
+        if (r.REGNUMBERAWAY) mats.set(away, String(r.REGNUMBERAWAY));
         return {
           id,
           ref: `RBFA ${def.short} J${r.MD}`, week: int(r.MD), round: r.MD || null, date, time: r.HOUR || null,
@@ -131,6 +135,7 @@ export function buildNational(results, rankings, now, homes = { teams: {} }) {
   }
   const nat = { id: 'nat', name: 'Nationale', updatedAt: now, teams, venues: {}, series };
   Object.defineProperty(nat, 'keys', { value: keys, enumerable: false });
+  Object.defineProperty(nat, 'mats', { value: mats, enumerable: false });
   return nat;
 }
 
