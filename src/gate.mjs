@@ -50,8 +50,11 @@ export function decide(data, now = new Date()) {
   const hour = Math.floor(brussels(now).minutes / 60);
   let need = recent > 0 ? (hour >= 20 ? 12 : 25) : old > 0 && hour >= 8 && hour < 23 ? 120 : 840;
   // Buts des matchs nationaux à rattraper (src/bfl.mjs) : un passage toutes les 30 min, même la nuit.
-  const catchup = missingGoals((data?.provinces ?? []).find((p) => p.id === 'nat')) > CATCHUP_THRESHOLD;
-  if (catchup) need = Math.min(need, 30);
+  const nat = (data?.provinces ?? []).find((p) => p.id === 'nat');
+  const catchup = missingGoals(nat) > CATCHUP_THRESHOLD;
+  // Buts manquants : toutes les 30 min (étalé). Seulement des cartons à relire (fiches déjà lues pour
+  // les buts, rattrapage unique de décembre 2026) : à chaque passage de 15 min (seuil 12 min).
+  if (catchup) need = Math.min(need, missingGoals(nat, { goalsOnly: true }) > CATCHUP_THRESHOLD ? 30 : 12);
   // Relevé « scores » (quelques pages) quand des matchs attendent leur score ; relevé complet
   // (toutes les séries, classements, calendrier) au moins une fois toutes les 20 h.
   const completeAge = data?.completeAt ? Math.floor((now.getTime() - Date.parse(data.completeAt)) / 60000) : Infinity;

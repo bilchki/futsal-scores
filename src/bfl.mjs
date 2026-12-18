@@ -53,10 +53,10 @@ export const CARD_SERIES = new Set(['1', '2A', '2B', 'D1A']);
 const isCardSerie = (s) => /^division (1|2a|2b|1 dames)$/i.test(String(s?.name ?? '').trim());
 
 /** Matchs nationaux joués (hors forfait) dont on n'a pas encore la fiche (buts, et cartons pour les seniors). */
-export function missingGoals(nat) {
+export function missingGoals(nat, { goalsOnly = false } = {}) {
   let n = 0;
   for (const s of nat?.series ?? []) {
-    const cards = isCardSerie(s);
+    const cards = !goalsOnly && isCardSerie(s);
     for (const g of s.games ?? []) {
       if (g.hs == null || g.status === 'forfait') continue;
       if (!Array.isArray(g.goals) || (cards && g.rid && !Array.isArray(g.cards))) n++;
