@@ -194,3 +194,26 @@ test('classement complété avec les scores du direct (une seule fois par match)
   // Deuxième passage : classement déjà complet, rien de plus.
   assert.equal(addToRanking(s, [g]), 0);
 });
+
+test('classement du site RBFA à la place de celui des fichiers', async () => {
+  const { useLiveRanking } = await import('../src/bfl.mjs');
+  const logo = (m) => `https://x/logos/clubs/${m}.jpg`;
+  const site = [
+    { position: 1, name: 'UNION OASIS FOREST', logo: logo('27768'), points: 18, matchesPlayed: 10, matchesWon: 6, matchesDrawn: 0, matchesLost: 4, goalsFor: 55, goalsAgainst: 38 },
+    { position: 2, name: 'F.T. DE GEMEENSCHAP SINT-NIKLAAS', logo: logo('20169'), points: 6, matchesPlayed: 10, matchesWon: 2, matchesDrawn: 0, matchesLost: 8, goalsFor: 37, goalsAgainst: 67 },
+  ];
+  const s = { ranking: [{ position: 1, teamId: 'S', points: 6, played: 9 }, { position: 2, teamId: 'F', points: 15, played: 9 }], games: [{ home: 'S', away: 'F' }] };
+  const mats = new Map([['S', '20169'], ['F', '27768']]);
+  assert.equal(useLiveRanking(s, site, mats, () => ''), true);
+  assert.deepEqual(s.ranking.map((r) => [r.position, r.teamId, r.points, r.played]), [[1, 'F', 18, 10], [2, 'S', 6, 10]]);
+  // Une équipe du site inconnue : on garde le classement actuel.
+  const before = JSON.stringify(s.ranking);
+  assert.equal(useLiveRanking(s, [...site, { position: 3, name: 'X', logo: null, points: 0 }], mats, () => ''), false);
+  assert.equal(JSON.stringify(s.ranking), before);
+  // Deux équipes du même club : reconnues par le nom.
+  const s2 = { ranking: [], games: [{ home: 'A', away: 'B' }] };
+  const m2 = new Map([['A', '1'], ['B', '1']]);
+  const names = { A: 'Club A', B: 'Club B' };
+  assert.equal(useLiveRanking(s2, [{ position: 1, name: 'CLUB B', logo: logo('1') }, { position: 2, name: 'Club A', logo: logo('1') }], m2, (id) => names[id]), true);
+  assert.deepEqual(s2.ranking.map((r) => r.teamId), ['B', 'A']);
+});

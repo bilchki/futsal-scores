@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 /**
  * Futsal national en direct : site officiel « Belgian Futsal League » de la RBFA (futsalsite-prod.rbfa.be).
  * Les fichiers CSV de la RBFA (src/rbfa.mjs) ne sont régénérés qu'une fois par nuit ; ce site est à jour
@@ -29,7 +30,13 @@ export const BFL_QUERIES = {
     empty: [],
   },
   match: { name: 'GetMatchDetail', hash: 'e4194e20528d04a046bd71ea20a044dbd445144b1104f5e6f5992cfdcf43a793' },
+  // Classement à jour (celui de l'app et du site RBFA). Empreinte = sha256 du texte, envoyé si le serveur ne la connaît pas.
+  rankings: {
+    name: 'GetSeriesRankings',
+    text: 'query GetSeriesRankings($seriesId: ID!, $language: Language!) { seriesRankings(seriesId: $seriesId, language: $language) { id name visibility { showRanking showFairplay } rankings { type teams { teamId name position clubId logo points matchesPlayed matchesWon matchesLost matchesDrawn goalsFor goalsAgainst goalDifference fairplayPercentage } } } }',
+  },
 };
+BFL_QUERIES.rankings.hash = createHash('sha256').update(BFL_QUERIES.rankings.text).digest('hex');
 
 /** Code de division des fichiers RBFA → identifiant de la série sur le site (saison 2026-2027). */
 export const BFL_SERIES = {
@@ -255,6 +262,43 @@ export function addToRanking(s, games) {
   s.ranking.sort((x, y) => (y.points ?? 0) - (x.points ?? 0) || (y.wins ?? 0) - (x.wins ?? 0) || diff(y) - diff(x) || (y.goalsFor ?? 0) - (x.goalsFor ?? 0) || (x.position ?? 99) - (y.position ?? 99));
   s.ranking.forEach((r, i) => { r.position = i + 1; });
   return added;
+}
+
+/**
+ * Classement lu sur le site RBFA (à jour dès que le score est encodé) à la place de celui des fichiers.
+ * Équipes reconnues par le matricule du club (logo) ; deux équipes du même club : par le nom.
+ * Si une seule équipe n'est pas reconnue, on garde le classement des fichiers (complété par addToRanking).
+ * Renvoie true si le classement a été remplacé.
+ */
+export function useLiveRanking(s, teams, mats, names) {
+  const list = (Array.isArray(teams) ? teams : []).filter((t) => t && t.position != null);
+  if (!list.length) return false;
+  const ids = new Set((s.ranking ?? []).map((r) => r.teamId));
+  for (const g of s.games ?? []) { ids.add(g.home); ids.add(g.away); }
+  const byMat = new Map();
+  for (const id of ids) {
+    const m = mats?.get(id);
+    if (!m) continue;
+    if (!byMat.has(m)) byMat.set(m, []);
+    byMat.get(m).push(id);
+  }
+  const norm = (x) => String(x ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
+  const used = new Set();
+  const rows = [];
+  for (const t of list) {
+    const c = (byMat.get(matricule(t)) ?? []).filter((id) => !used.has(id));
+    const id = c.length === 1 ? c[0] : c.find((x) => norm(names?.(x)) === norm(t.name));
+    if (id == null) return false;
+    used.add(id);
+    const n = (v) => (v == null || v === '' ? null : Number(v));
+    rows.push({
+      position: n(t.position), teamId: id, played: n(t.matchesPlayed), wins: n(t.matchesWon), draws: n(t.matchesDrawn),
+      losses: n(t.matchesLost), forfeits: null, goalsFor: n(t.goalsFor), goalsAgainst: n(t.goalsAgainst), points: n(t.points), form: [],
+    });
+  }
+  rows.sort((a, b) => (a.position ?? 99) - (b.position ?? 99));
+  s.ranking = rows;
+  return true;
 }
 
 const byDate = (a, b) => `${a.date} ${a.time ?? ''}`.localeCompare(`${b.date} ${b.time ?? ''}`);
@@ -549,6 +593,7 @@ export async function addLive(nat, prevNat, season, now, { recentOnly = false, f
   const unknown = (prevNat?.series ?? []).some((x) => (x.games ?? []).some((g) => g.hs != null && g.status !== 'forfait' && !Array.isArray(g.goals) && !g.rid));
   const windows = recentOnly && !(catchup && (unknown || !prevNat)) ? recentWindow(now) : seasonWindows(season, now);
   const live = {};
+  const liveRankings = {};
   let failed = 0;
   for (const [code, seriesId] of Object.entries(ids)) {
     try {
@@ -560,6 +605,13 @@ export async function addLive(nat, prevNat, season, now, { recentOnly = false, f
         await pause(1000);
       }
       live[code] = list;
+      try {
+        await pause(1000);
+        const rk = await query(BFL_QUERIES.rankings, { seriesId, language: 'fr' }, fetchImpl);
+        if (rk?.visibility?.showRanking !== false) liveRankings[code] = (rk?.rankings ?? []).find((x) => x.type === 'generalRanking')?.teams ?? null;
+      } catch (e) {
+        console.log(`${label} ${code} classement : ${e.message}`);
+      }
     } catch (e) {
       failed++;
       live[code] = null;
@@ -573,6 +625,17 @@ export async function addLive(nat, prevNat, season, now, { recentOnly = false, f
   };
   try {
     const r = await applyLive(nat, live, prevNat, { fetchGoals, now, season, maxDetails: catchup ? maxCatchup : MAX_DETAILS, venues });
+    // Classements du site (à jour) à la place de ceux des fichiers.
+    const done = [];
+    for (const s of nat.series) {
+      const code = nat.keys?.get(s.games?.[0]?.id)?.code;
+      if (!code || !liveRankings[code]) continue;
+      if (useLiveRanking(s, liveRankings[code], nat.mats, (id) => nat.teams?.[id]?.name)) {
+        s.rankingUpdatedAt = now;
+        done.push(code);
+      } else console.log(`${label} ${code} : classement du site non reconnu, celui des fichiers est gardé`);
+    }
+    console.log(`${label} : classements du site pour ${done.join(', ') || 'aucune série'}`);
     console.log(
       `${label} : ${r.scores} score(s) en avance sur les fichiers, ${r.kept} gardé(s) du passage précédent, ` +
         `${r.unmatched} match(s) non reconnu(s) ; fiches lues ${r.goalsRead}, gardées ${r.goalsKept}, en attente ${r.waiting}` +
