@@ -84,6 +84,8 @@ export function venueOf(location) {
  * (rattrapage étalé : un passage toutes les 30 min, voir src/gate.mjs). */
 export const MAX_DETAILS = 60;
 export const MAX_DETAILS_CATCHUP = 40;
+/** Fiches déjà lues, relues seulement pour les cartons / la composition : limite à part (lecture courte, 1 s chacune). */
+export const MAX_REFILLS = 250;
 /** Rattrapage de la Flandre (beaucoup de matchs de jeunes) : plus de fiches par passage, toujours 1 par seconde. */
 export const MAX_DETAILS_CATCHUP_VL = 150;
 /** Feuille qui ne colle pas au score : relue une fois par jour pendant ce nombre de jours (la RBFA corrige souvent après coup). */
@@ -344,6 +346,7 @@ export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, m
   const report = { scores: 0, kept: 0, unmatched: 0, goalsRead: 0, goalsKept: 0, cardsRead: 0, scorers: [], cards: [] };
   const queue = [];
   const rechecks = [];
+  const refills = [];
   const codeOf = Object.fromEntries([...(nat.keys ?? new Map()).values()].map((k) => [k.code, true]));
 
   for (const s of nat.series) {
@@ -419,7 +422,7 @@ export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, m
           rechecks.push({ g, id: rid.get(g.id) ?? g.rid, cards: wantCards, recheck: true });
         } else if (wantCards && (!g.cards || !g.lineup) && (rid.has(g.id) || g.rid)) {
           // Fiche déjà lue avant qu'on garde les cartons / la composition : relue une fois pour eux.
-          queue.push({ g, id: rid.get(g.id) ?? g.rid, cards: true, cardsOnly: true });
+          refills.push({ g, id: rid.get(g.id) ?? g.rid, cards: true, cardsOnly: true });
         }
       } else if (rid.has(g.id) || g.rid) {
         queue.push({ g, id: rid.get(g.id) ?? g.rid, cards: wantCards });
@@ -433,6 +436,9 @@ export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, m
   // Relectures du gardien : après les fiches nouvelles, dans la limite restante.
   const work = queue.slice(0, maxDetails);
   work.push(...rechecks.slice(0, Math.min(MAX_RECHECKS, Math.max(0, maxDetails - work.length))));
+  // Rattrapage des compositions / cartons : à part, sans prendre la place des fiches nouvelles.
+  refills.sort((a, b) => `${b.g.date} ${b.g.time ?? ''}`.localeCompare(`${a.g.date} ${a.g.time ?? ''}`));
+  work.push(...refills.slice(0, MAX_REFILLS));
   report.rechecked = 0;
   report.fixed = 0;
   for (const { g, id, cards: wantCards, cardsOnly, recheck } of work) {
