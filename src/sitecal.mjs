@@ -125,6 +125,7 @@ export function useSiteCalendar(nat, s, code, matches, { refPrefix = 'RBFA', now
     if (g && (g.hs !== ng.hs || g.as !== ng.as)) {
       delete ng.goals;
       delete ng.cards;
+      delete ng.lineup;
       delete ng.gk;
     }
     out.push(ng);

@@ -52,7 +52,7 @@ test('ticket : créé, commenté seulement pour du nouveau, fermé quand tout es
 
 // Relecture des feuilles qui ne collent pas au score.
 const row = { DIV: '2A', DATE: '18/12/2026', HOUR: '21:15', HOME: 'Sint-Niklaas', AWAY: 'Oasis', RH: '4', RA: '8', STATUS: '', MD: '5', REGNUMBERHOME: '27605', REGNUMBERAWAY: '27699' };
-const prevOf = (n, o) => ({ series: n.series.map((s) => ({ ...s, games: s.games.map((x) => ({ ...x, rid: '7545971', goals: goals(7, 9), cards: [], ...o })) })) });
+const prevOf = (n, o) => ({ series: n.series.map((s) => ({ ...s, games: s.games.map((x) => ({ ...x, rid: '7545971', goals: goals(7, 9), cards: [], lineup: [], ...o })) })) });
 
 test('gardien : feuille anormale relue une fois par jour, corrigée si la RBFA l\'a corrigée', async () => {
   const n = buildNational([row], [], NOW);

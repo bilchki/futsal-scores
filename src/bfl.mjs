@@ -173,6 +173,26 @@ export function cardsOf(detail) {
 }
 
 /**
+ * Composition d'un match (joueurs alignés, pas le staff) : [[côté 0 domicile | 1 extérieur, nom court, numéro]].
+ * Sert aux fiches joueurs (matchs joués). Séries seniors seulement (comme les cartons).
+ */
+export function lineupOf(detail) {
+  const out = [];
+  const seen = new Set();
+  for (const row of [...(detail?.lineup ?? []), ...(detail?.substitutes ?? [])]) {
+    for (const [side, p] of [[0, row?.home], [1, row?.away]]) {
+      if (!p?.lastName) continue;
+      const name = shortName(p.firstName, p.lastName);
+      if (!name || seen.has(`${side}|${name}`)) continue;
+      seen.add(`${side}|${name}`);
+      const n = Number.parseInt(p.shirtNumber, 10);
+      out.push([side, name, Number.isFinite(n) ? n : null]);
+    }
+  }
+  return out;
+}
+
+/**
  * Salles de la Flandre : celle lue sur la fiche du match, sinon celle du passage précédent, sinon la salle
  * où l'équipe qui reçoit a joué son dernier match à domicile connu. Renvoie le nombre de matchs complétés.
  */
@@ -389,6 +409,7 @@ export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, m
       if (Array.isArray(p?.goals) && p.hs === g.hs && p.as === g.as) {
         g.goals = p.goals;
         if (wantCards && Array.isArray(p.cards)) g.cards = p.cards;
+        if (wantCards && Array.isArray(p.lineup)) g.lineup = p.lineup;
         if (p.gk) g.gk = p.gk;
         report.goalsKept++;
         // Gardien : feuille qui ne colle pas au score, relue une fois par jour pendant RECHECK_DAYS jours.
@@ -396,8 +417,8 @@ export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, m
         if (today && g.date && !sheetMatches(g.goals, g.hs, g.as) && dayDiff(g.date, today) <= RECHECK_DAYS && g.gk !== today && (rid.has(g.id) || g.rid)) {
           // (la relecture reprend aussi les cartons)
           rechecks.push({ g, id: rid.get(g.id) ?? g.rid, cards: wantCards, recheck: true });
-        } else if (wantCards && !g.cards && (rid.has(g.id) || g.rid)) {
-          // Fiche déjà lue avant qu'on garde les cartons : relue une fois pour eux.
+        } else if (wantCards && (!g.cards || !g.lineup) && (rid.has(g.id) || g.rid)) {
+          // Fiche déjà lue avant qu'on garde les cartons / la composition : relue une fois pour eux.
           queue.push({ g, id: rid.get(g.id) ?? g.rid, cards: true, cardsOnly: true });
         }
       } else if (rid.has(g.id) || g.rid) {
@@ -420,6 +441,7 @@ export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, m
       const res = await fetchGoals(id);
       const goals = Array.isArray(res) ? res : (res?.goals ?? []);
       const cards = Array.isArray(res) ? [] : (res?.cards ?? []);
+      const lineup = Array.isArray(res) ? [] : (res?.lineup ?? []);
       // Salle du match (province vl seulement : les fichiers de Voetbal Vlaanderen ne la donnent pas).
       const v = venues && !Array.isArray(res) ? venueOf(res?.location) : null;
       if (v) {
@@ -435,10 +457,13 @@ export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, m
           g.goals = goals;
           if (wantCards) g.cards = cards;
         }
+        if (wantCards && lineup.length) g.lineup = lineup;
         continue;
       }
       if (cardsOnly) {
         g.cards = cards;
+        if (lineup.length) g.lineup = lineup;
+        else g.lineup ??= [];
         report.cardsRead++;
         report.goalsRead++;
         continue;
@@ -449,6 +474,7 @@ export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, m
       if (goals.length >= (g.hs ?? 0) + (g.as ?? 0) || old) {
         g.goals = goals;
         if (wantCards) g.cards = cards;
+        if (wantCards) g.lineup = lineup;
       }
       report.goalsRead++;
     } catch (e) {
@@ -654,7 +680,7 @@ export async function addLive(nat, prevNat, season, now, { recentOnly = false, f
   const fetchGoals = async (matchId) => {
     await pause(1000);
     const detail = await query(BFL_QUERIES.match, { matchId: String(matchId), language: 'fr' }, fetchImpl);
-    return { goals: goalsOf(detail), cards: cardsOf(detail), location: detail?.location ?? null };
+    return { goals: goalsOf(detail), cards: cardsOf(detail), lineup: lineupOf(detail), location: detail?.location ?? null };
   };
   // Calendrier du site à la place de celui des fichiers ; site sans réponse : matchs déjà publiés ; sinon fichiers.
   const cal = { site: [], previous: [], files: [] };

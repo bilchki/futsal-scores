@@ -231,3 +231,16 @@ test('sans le site : classement déjà publié, jamais celui des fichiers', asyn
   // Équipes différentes (nouvelle saison) : jamais l'ancien.
   assert.equal(keepPreviousRanking({ ranking: [{ teamId: 'C', played: 1 }], games: [] }, { ranking: rows(10) }), false);
 });
+
+test('composition d\'un match : joueurs alignés et remplaçants, sans doublon, sans staff', async () => {
+  const { lineupOf } = await import('../src/bfl.mjs');
+  const detail = {
+    lineup: [
+      { home: { firstName: 'Rafael', lastName: 'Sanna  Morais', shirtNumber: '10' }, away: { firstName: 'Mohamed', lastName: 'Chouaa', shirtNumber: 7 } },
+      { home: { firstName: 'Rafael', lastName: 'Sanna Morais', shirtNumber: '10' }, away: null },
+    ],
+    substitutes: [{ home: null, away: { firstName: '', lastName: 'Shkodra', shirtNumber: '' } }],
+    staffLineup: [{ home: { firstName: 'Coach', lastName: 'X', function: 'T1' } }],
+  };
+  assert.deepEqual(lineupOf(detail), [[0, 'R. Sanna Morais', 10], [1, 'M. Chouaa', 7], [1, 'Shkodra', null]]);
+});
