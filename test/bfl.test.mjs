@@ -177,3 +177,20 @@ test('cartons : rien pour les jeunes (joueurs mineurs)', async () => {
   assert.equal(game(n).cards, undefined);
   assert.equal(n.series[0].cards, undefined);
 });
+
+test('classement complété avec les scores du direct (une seule fois par match)', async () => {
+  const { addToRanking } = await import('../src/bfl.mjs');
+  const row = (teamId, position, points, played, wins) => ({ position, teamId, played, wins, draws: 0, losses: played - wins, goalsFor: 10, goalsAgainst: 10, points, form: [] });
+  const g = { id: 1, date: '2026-12-18', time: '21:15', status: 'joue', home: 'A', away: 'B', hs: 4, as: 8 };
+  const old = { id: 2, date: '2026-12-01', status: 'joue', home: 'A', away: 'B', hs: 1, as: 0 };
+  const s = { ranking: [row('C', 1, 16, 2, 5), row('A', 2, 15, 2, 5), row('B', 3, 3, 1, 1)], games: [old, g] };
+  // A a déjà ses 2 matchs dans le classement : rien n'est ajouté à A, donc rien du tout (match à deux équipes).
+  assert.equal(addToRanking(s, [g]), 0);
+  s.ranking[1].played = 1;
+  assert.equal(addToRanking(s, [g]), 1);
+  const b = s.ranking.find((r) => r.teamId === 'B');
+  assert.deepEqual([b.points, b.played, b.wins, b.goalsFor, b.goalsAgainst], [6, 2, 2, 18, 14]);
+  assert.deepEqual(s.ranking.map((r) => [r.teamId, r.position]), [['C', 1], ['A', 2], ['B', 3]]);
+  // Deuxième passage : classement déjà complet, rien de plus.
+  assert.equal(addToRanking(s, [g]), 0);
+});

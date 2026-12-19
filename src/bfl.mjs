@@ -217,6 +217,48 @@ const dayDiff = (a, b) => Math.abs(Date.parse(`${a}T00:00:00Z`) - Date.parse(`${
  *   fetchGoals  async (bflMatchId) → buts (goalsOf) ; appelée au plus MAX_DETAILS fois
  * Renvoie un petit bilan pour le journal.
  */
+/**
+ * Classement complété avec les matchs dont le score vient du site en direct : le classement des fichiers RBFA
+ * n'est refait qu'une fois par nuit (parfois plus tard), alors que la RBFA affiche déjà les points.
+ * Une équipe n'est complétée que si son classement compte moins de matchs que ceux qu'on a avec un score
+ * (jamais deux fois le même match). Puis tri : points, victoires, différence de buts, buts marqués.
+ * Renvoie le nombre de matchs ajoutés.
+ */
+export function addToRanking(s, games) {
+  const rows = new Map((s.ranking ?? []).map((r) => [r.teamId, r]));
+  if (!rows.size || !games.length) return 0;
+  const scored = new Map();
+  for (const g of s.games ?? []) {
+    if (g.hs == null || g.as == null || (g.status !== 'joue' && g.status !== 'forfait')) continue;
+    for (const t of [g.home, g.away]) scored.set(t, (scored.get(t) ?? 0) + 1);
+  }
+  const need = new Map([...rows].map(([id, r]) => [id, (scored.get(id) ?? 0) - (r.played ?? 0)]));
+  let added = 0;
+  const live = games.filter((g) => g.status === 'joue' && g.hs != null && g.as != null).sort(byDate);
+  for (const g of live) {
+    const h = rows.get(g.home);
+    const a = rows.get(g.away);
+    if (!h || !a || !(need.get(g.home) > 0) || !(need.get(g.away) > 0)) continue;
+    for (const [r, f, c, id] of [[h, g.hs, g.as, g.home], [a, g.as, g.hs, g.away]]) {
+      r.played = (r.played ?? 0) + 1;
+      r.goalsFor = (r.goalsFor ?? 0) + f;
+      r.goalsAgainst = (r.goalsAgainst ?? 0) + c;
+      if (f > c) { r.wins = (r.wins ?? 0) + 1; r.points = (r.points ?? 0) + 3; }
+      else if (f === c) { r.draws = (r.draws ?? 0) + 1; r.points = (r.points ?? 0) + 1; }
+      else r.losses = (r.losses ?? 0) + 1;
+      need.set(id, need.get(id) - 1);
+    }
+    added++;
+  }
+  if (!added) return 0;
+  const diff = (r) => (r.goalsFor ?? 0) - (r.goalsAgainst ?? 0);
+  s.ranking.sort((x, y) => (y.points ?? 0) - (x.points ?? 0) || (y.wins ?? 0) - (x.wins ?? 0) || diff(y) - diff(x) || (y.goalsFor ?? 0) - (x.goalsFor ?? 0) || (x.position ?? 99) - (y.position ?? 99));
+  s.ranking.forEach((r, i) => { r.position = i + 1; });
+  return added;
+}
+
+const byDate = (a, b) => `${a.date} ${a.time ?? ''}`.localeCompare(`${b.date} ${b.time ?? ''}`);
+
 export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, maxDetails = MAX_DETAILS, venues = false } = {}) {
   const prevGames = new Map();
   for (const s of prevNat?.series ?? []) for (const g of s.games ?? []) prevGames.set(g.id, g);
@@ -241,6 +283,7 @@ export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, m
       byPair.get(pair).push(g);
     }
     const rid = new Map(); // id du match chez nous → id sur le site
+    const fromLive = []; // matchs dont le score vient du site (pas encore dans les fichiers ni dans leur classement)
 
     for (const m of live?.[code] ?? []) {
       const date = String(m.startTime ?? '').slice(0, 10);
@@ -265,6 +308,7 @@ export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, m
         g.as = sc[1];
         g.status = 'joue';
         g.forfeit = null;
+        fromLive.push(g);
         report.scores++;
       }
     }
@@ -278,6 +322,7 @@ export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, m
         g.hs = p.hs;
         g.as = p.as;
         g.status = 'joue';
+        fromLive.push(g);
         report.kept++;
       }
       if (g.hs == null || g.status === 'forfait') continue;
@@ -300,6 +345,7 @@ export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, m
         queue.push({ g, id: rid.get(g.id) ?? g.rid, cards: wantCards });
       }
     }
+    report.rankingAdded = (report.rankingAdded ?? 0) + addToRanking(s, fromLive);
   }
 
   // Fiches de match : les plus récentes d'abord.
