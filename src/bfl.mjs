@@ -301,6 +301,18 @@ export function useLiveRanking(s, teams, mats, names) {
   return true;
 }
 
+/** Garde le classement déjà publié s'il compte plus de matchs joués que le nouveau (mêmes équipes). Renvoie true si gardé. */
+export function keepPreviousRanking(s, prev) {
+  const played = (rows) => (rows ?? []).reduce((n, r) => n + (r.played ?? 0), 0);
+  if (!prev?.ranking?.length) return false;
+  const ids = new Set((s.ranking ?? []).map((r) => r.teamId));
+  if (s.ranking?.length && !prev.ranking.every((r) => ids.has(r.teamId))) return false;
+  if (played(prev.ranking) <= played(s.ranking)) return false;
+  s.ranking = prev.ranking.map((r) => ({ ...r }));
+  s.rankingUpdatedAt = prev.rankingUpdatedAt ?? s.rankingUpdatedAt;
+  return true;
+}
+
 const byDate = (a, b) => `${a.date} ${a.time ?? ''}`.localeCompare(`${b.date} ${b.time ?? ''}`);
 
 export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, maxDetails = MAX_DETAILS, venues = false } = {}) {
@@ -605,17 +617,21 @@ export async function addLive(nat, prevNat, season, now, { recentOnly = false, f
         await pause(1000);
       }
       live[code] = list;
-      try {
-        await pause(1000);
-        const rk = await query(BFL_QUERIES.rankings, { seriesId, language: 'fr' }, fetchImpl);
-        if (rk?.visibility?.showRanking !== false) liveRankings[code] = (rk?.rankings ?? []).find((x) => x.type === 'generalRanking')?.teams ?? null;
-      } catch (e) {
-        console.log(`${label} ${code} classement : ${e.message}`);
-      }
     } catch (e) {
       failed++;
       live[code] = null;
       console.log(`${label} ${code} : ${e.message}`);
+    }
+    // Classement : lu même si le calendrier n'a pas répondu ; deux essais (le site renvoie parfois une erreur 500).
+    for (let attempt = 1; attempt <= 2 && liveRankings[code] === undefined; attempt++) {
+      try {
+        await pause(attempt * 1000);
+        const rk = await query(BFL_QUERIES.rankings, { seriesId, language: 'fr' }, fetchImpl);
+        liveRankings[code] = rk?.visibility?.showRanking === false ? null : ((rk?.rankings ?? []).find((x) => x.type === 'generalRanking')?.teams ?? null);
+      } catch (e) {
+        if (/réponse vide/.test(e.message)) liveRankings[code] = null; // série pas encore commencée
+        else if (attempt === 2) console.log(`${label} ${code} classement : ${e.message}`);
+      }
     }
   }
   const fetchGoals = async (matchId) => {
@@ -633,8 +649,18 @@ export async function addLive(nat, prevNat, season, now, { recentOnly = false, f
       if (useLiveRanking(s, liveRankings[code], nat.mats, (id) => nat.teams?.[id]?.name)) {
         s.rankingUpdatedAt = now;
         done.push(code);
-      } else console.log(`${label} ${code} : classement du site non reconnu, celui des fichiers est gardé`);
+      } else console.log(`${label} ${code} : classement du site non reconnu`);
     }
+    // Sans le site : jamais de retour en arrière (classement des fichiers plus ancien que celui déjà publié).
+    const prevById = new Map((prevNat?.series ?? []).map((x) => [x.id, x]));
+    const kept = [];
+    for (const s of nat.series) {
+      const code = nat.keys?.get(s.games?.[0]?.id)?.code;
+      if (code && done.includes(code)) continue;
+      const p = prevById.get(s.id);
+      if (keepPreviousRanking(s, p)) kept.push(code ?? s.id);
+    }
+    if (kept.length) console.log(`${label} : classement précédent gardé (plus à jour que les fichiers) pour ${kept.join(', ')}`);
     console.log(`${label} : classements du site pour ${done.join(', ') || 'aucune série'}`);
     console.log(
       `${label} : ${r.scores} score(s) en avance sur les fichiers, ${r.kept} gardé(s) du passage précédent, ` +
@@ -646,6 +672,9 @@ export async function addLive(nat, prevNat, season, now, { recentOnly = false, f
     return r;
   } catch (e) {
     console.log(`${label} : ${e.message}`);
+    // Même en cas d'erreur : jamais un classement plus ancien que celui déjà publié.
+    const prevById = new Map((prevNat?.series ?? []).map((x) => [x.id, x]));
+    for (const s of nat.series) keepPreviousRanking(s, prevById.get(s.id));
     return null;
   }
 }
