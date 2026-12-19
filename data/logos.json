@@ -9,15 +9,45 @@
     "accord": "2026-12-18",
     "source": "fichier envoyé par le club, recadré (fond gardé)"
   },
+  "20883": {
+    "club": "FP Krijnen Turnhout Malle",
+    "accord": "2026-12-19",
+    "source": "logo officiel RBFA (accord donné à Bilal par message) en attendant le fichier du club"
+  },
+  "22878": {
+    "club": "Lierse SK Futsal",
+    "accord": "2026-12-19",
+    "source": "logo officiel RBFA (accord donné à Bilal par message) en attendant le fichier du club"
+  },
+  "23509": {
+    "club": "ZVK Meeuwen",
+    "accord": "2026-12-19",
+    "source": "logo officiel RBFA (accord donné à Bilal par message) en attendant le fichier du club"
+  },
   "23550": {
     "club": "ZVK Eisden-Dorp",
     "accord": "2026-12-18",
     "source": "fichier envoyé par le club (mail), tel quel"
   },
+  "25189": {
+    "club": "ZVC PIBO Bilzen",
+    "accord": "2026-12-19",
+    "source": "logo officiel RBFA (accord donné à Bilal par message) en attendant le fichier du club"
+  },
   "25239": {
     "club": "Bouraza FT Brussels",
     "accord": "2026-12-18",
     "source": "logo officiel RBFA (accord donné à Bilal par WhatsApp) en attendant le fichier du club"
+  },
+  "25420": {
+    "club": "Racing Genk Futsal",
+    "accord": "2026-12-19",
+    "source": "logo officiel RBFA (accord donné à Bilal par message) en attendant le fichier du club"
+  },
+  "25440": {
+    "club": "FT Houthalen La Baracca",
+    "accord": "2026-12-19",
+    "source": "logo officiel RBFA (accord donné à Bilal par message) en attendant le fichier du club"
   },
   "25736": {
     "club": "Futsal Topsport Antwerpen",
@@ -29,10 +59,125 @@
     "accord": "2026-12-18",
     "source": "logo officiel RBFA (accord donné à Bilal par WhatsApp) en attendant le fichier du club"
   },
+  "26101": {
+    "club": "Futsal Team Charleroi",
+    "accord": "2026-12-19",
+    "source": "logo officiel RBFA (accord donné à Bilal par message) en attendant le fichier du club"
+  },
+  "26517": {
+    "club": "Futsal My-Cars Charleroi",
+    "accord": "2026-12-19",
+    "source": "logo officiel RBFA (accord donné à Bilal par message) en attendant le fichier du club"
+  },
+  "26557": {
+    "club": "La Squadra Mouscron",
+    "accord": "2026-12-19",
+    "source": "logo officiel RBFA (accord donné à Bilal par message) en attendant le fichier du club"
+  },
+  "26728": {
+    "club": "Sporting Anderlecht Futsal",
+    "accord": "2026-12-19",
+    "source": "logo officiel RBFA (accord donné à Bilal par message) en attendant le fichier du club"
+  },
+  "26920": {
+    "club": "BSEP Futsal Morlanwelz",
+    "accord": "2026-12-19",
+    "source": "logo officiel RBFA (accord donné à Bilal par message) en attendant le fichier du club"
+  },
+  "26921": {
+    "club": "ZVC United Wellen",
+    "accord": "2026-12-19",
+    "source": "logo officiel RBFA (accord donné à Bilal par message) en attendant le fichier du club"
+  },
+  "27404": {
+    "club": "F.A. La Baracca Maasmechelen",
+    "accord": "2026-12-19",
+    "source": "logo officiel RBFA (accord donné à Bilal par message) en attendant le fichier du club"
+  },
+  "27445": {
+    "club": "Spartak St.-Truiden",
+    "accord": "2026-12-19",
+    "source": "logo officiel RBFA (accord donné à Bilal par message) en attendant le fichier du club"
+  },
+  "27451": {
+    "club": "Futsal Team Gantoise",
+    "accord": "2026-12-19",
+    "source": "logo officiel RBFA (accord donné à Bilal par message) en attendant le fichier du club"
+  },
+  "27469": {
+    "club": "ZVC Solona Ranst",
+    "accord": "2026-12-19",
+    "source": "logo officiel RBFA (accord donné à Bilal par message) en attendant le fichier du club"
+  },
+  "27470": {
+    "club": "Futsal Jette UR BXL Cap",
+    "accord": "2026-12-19",
+    "source": "logo officiel RBFA (accord donné à Bilal par message) en attendant le fichier du club"
+  },
+  "27497": {
+    "club": "FT Galaxy-Aalst",
+    "accord": "2026-12-19",
+    "source": "logo officiel RBFA (accord donné à Bilal par message) en attendant le fichier du club"
+  },
+  "27530": {
+    "club": "Futsal Shokudo Aarschot",
+    "accord": "2026-12-19",
+    "source": "logo officiel RBFA (accord donné à Bilal par message) en attendant le fichier du club"
+  },
+  "27534": {
+    "club": "FAL Soumagne",
+    "accord": "2026-12-19",
+    "source": "logo officiel RBFA (accord donné à Bilal par message) en attendant le fichier du club"
+  },
+  "27561": {
+    "club": "Futsal Club Mechelen",
+    "accord": "2026-12-19",
+    "source": "logo officiel RBFA (accord donné à Bilal par message) en attendant le fichier du club"
+  },
+  "27605": {
+    "club": "Futsal Academy Thulin",
+    "accord": "2026-12-19",
+    "source": "logo officiel RBFA (accord donné à Bilal par message) en attendant le fichier du club"
+  },
+  "27643": {
+    "club": "Realdev Vilvoorde",
+    "accord": "2026-12-19",
+    "source": "logo officiel RBFA (accord donné à Bilal par message) en attendant le fichier du club"
+  },
+  "27699": {
+    "club": "FT Dendermonde",
+    "accord": "2026-12-19",
+    "source": "logo officiel RBFA (accord donné à Bilal par message) en attendant le fichier du club"
+  },
+  "27714": {
+    "club": "Procolor Bibi Liège",
+    "accord": "2026-12-19",
+    "source": "logo officiel RBFA (accord donné à Bilal par message) en attendant le fichier du club"
+  },
   "27768": {
     "club": "Union Oasis Forest",
     "accord": "2026-12-18",
     "source": "fichier envoyé par le club à Bilal, recadré (fond gardé)"
   },
-  "_note": "Logos publiés UNIQUEMENT avec l'accord écrit du club (preuve gardée par Bilal). Clé = matricule RBFA du club. RÈGLE : ne jamais toucher à l'intégrité du logo (couleurs, fond, éléments) ; recadrer ou redimensionner pour la qualité est permis (PNG, 512 px max). Retrait sur simple demande : supprimer la ligne et le fichier site/logos/<matricule>.png."
+  "27771": {
+    "club": "UR Sensei Sushi Anderlecht",
+    "accord": "2026-12-19",
+    "source": "logo officiel RBFA (accord donné à Bilal par message) en attendant le fichier du club"
+  },
+  "66516": {
+    "club": "Future Academy Antwerpen",
+    "accord": "2026-12-19",
+    "source": "logo officiel RBFA (accord donné à Bilal par message) en attendant le fichier du club"
+  },
+  "66892": {
+    "club": "GS Beobank Hoboken Ster",
+    "accord": "2026-12-19",
+    "source": "logo officiel RBFA (accord donné à Bilal par message) en attendant le fichier du club"
+  },
+  "_note": "Logos publiés UNIQUEMENT avec l'accord écrit du club (preuve gardée par Bilal). Clé = matricule RBFA du club. RÈGLE : ne jamais toucher à l'intégrité du logo (couleurs, fond, éléments) ; recadrer ou redimensionner pour la qualité est permis (PNG, 512 px max). Retrait sur simple demande : supprimer la ligne et le fichier site/logos/<matricule>.png.",
+  "09668": {
+    "club": "Anneessens 25 Brussels",
+    "accord": "2026-12-19",
+    "source": "logo officiel RBFA (accord donné à Bilal par message) en attendant le fichier du club"
+  }
 }
