@@ -770,13 +770,24 @@ export function brusselsToday(now = new Date()) {
 /**
  * Un match dont la date est encore à venir ne peut pas être terminé : c'est un match arrêté puis reprogrammé
  * (le site garde le score au moment de l'arrêt). On le remet « à jouer », sans score ni feuille de match,
- * pour qu'il ne compte ni dans les résultats ni dans les statistiques.
+ * pour qu'il ne compte ni dans les résultats ni dans les statistiques. Un score négatif devient « à confirmer ».
  */
 export function dropFutureScores(data, today = brusselsToday()) {
   let n = 0;
   for (const p of data.provinces ?? [])
     for (const s of p.series ?? [])
       for (const g of s.games ?? []) {
+        // Score négatif (« 11 - -1 » sur le site) : impossible, le résultat est à confirmer.
+        if ((g.hs != null && g.hs < 0) || (g.as != null && g.as < 0)) {
+          g.status = 'a-confirmer';
+          g.hs = null;
+          g.as = null;
+          delete g.goals;
+          delete g.cards;
+          delete g.lineup;
+          n++;
+          continue;
+        }
         if (g.status !== 'joue' || !g.date || g.date <= today) continue;
         g.status = 'prevu';
         g.hs = null;

@@ -67,7 +67,7 @@ const { data, report } = merge(previous, captured, new Date().toISOString(), { c
 await addNational(data, previous);
 await addFlanders(data, previous);
 const future = dropFutureScores(data);
-if (future) console.log(`Matchs à venir avec un score (arrêtés puis reprogrammés) remis à jouer : ${future}`);
+if (future) console.log(`Scores impossibles retirés (match à venir déjà « joué », score négatif) : ${future}`);
 console.log(report.join('\n'));
 const problems = validate(data, previous);
 

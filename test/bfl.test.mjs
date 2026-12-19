@@ -251,8 +251,11 @@ test('match à venir avec un score (arrêté puis reprogrammé) : remis à jouer
     { date: '2027-01-11', status: 'joue', hs: 0, as: 2, goals: [[10, 1, 'J. X']], cards: [], lineup: [], gk: '2026-12-19' },
     { date: '2026-12-19', status: 'joue', hs: 3, as: 1 },
     { date: '2027-01-12', status: 'prevu', hs: null, as: null },
+    { date: '2026-09-10', status: 'joue', hs: 11, as: -1 },
   ] }] }] };
-  assert.equal(dropFutureScores(data, '2026-12-20'), 1);
+  assert.equal(dropFutureScores(data, '2026-12-20'), 2);
+  const neg = data.provinces[0].series[0].games[3];
+  assert.deepEqual([neg.status, neg.hs, neg.as], ['a-confirmer', null, null]);
   const [a, b] = data.provinces[0].series[0].games;
   assert.deepEqual([a.status, a.hs, a.as, a.goals, a.cards, a.lineup, a.gk], ['prevu', null, null, undefined, undefined, undefined, undefined]);
   assert.equal(b.status, 'joue');
