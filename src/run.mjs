@@ -16,7 +16,7 @@ import { detectEvents } from './notify.mjs';
 import { applyGeo, loadGeo } from './geo.mjs';
 import { fetchFlanders, fetchNational } from './rbfa.mjs';
 import { addScorers } from './buteurs.mjs';
-import { addLive, BFL_SERIES, MAX_DETAILS_CATCHUP_VL, spreadHomeVenues } from './bfl.mjs';
+import { addLive, BFL_SERIES, dropFutureScores, MAX_DETAILS_CATCHUP_VL, spreadHomeVenues } from './bfl.mjs';
 import { applyLogos, readLogos } from './logos.mjs';
 import { pendingByProvince } from './gate.mjs';
 
@@ -66,6 +66,8 @@ const captured = await scrapeAll({ full, only, limit, plan });
 const { data, report } = merge(previous, captured, new Date().toISOString(), { complete: !scoresOnly });
 await addNational(data, previous);
 await addFlanders(data, previous);
+const future = dropFutureScores(data);
+if (future) console.log(`Matchs à venir avec un score (arrêtés puis reprogrammés) remis à jouer : ${future}`);
 console.log(report.join('\n'));
 const problems = validate(data, previous);
 

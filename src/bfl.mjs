@@ -761,3 +761,32 @@ export function sheetMatches(goals, hs, as) {
 function daysBetween(a, b) {
   return (Date.parse(b) - Date.parse(a)) / 86400000;
 }
+
+/** Date du jour à Bruxelles (AAAA-MM-JJ). */
+export function brusselsToday(now = new Date()) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Brussels', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+}
+
+/**
+ * Un match dont la date est encore à venir ne peut pas être terminé : c'est un match arrêté puis reprogrammé
+ * (le site garde le score au moment de l'arrêt). On le remet « à jouer », sans score ni feuille de match,
+ * pour qu'il ne compte ni dans les résultats ni dans les statistiques.
+ */
+export function dropFutureScores(data, today = brusselsToday()) {
+  let n = 0;
+  for (const p of data.provinces ?? [])
+    for (const s of p.series ?? [])
+      for (const g of s.games ?? []) {
+        if (g.status !== 'joue' || !g.date || g.date <= today) continue;
+        g.status = 'prevu';
+        g.hs = null;
+        g.as = null;
+        g.forfeit = null;
+        delete g.goals;
+        delete g.cards;
+        delete g.lineup;
+        delete g.gk;
+        n++;
+      }
+  return n;
+}
