@@ -12,6 +12,8 @@ const live = (o) => ({
 const NOW = '2026-12-17T23:00:00.000Z';
 const nat = (rows) => buildNational(rows, [], NOW);
 const game = (n) => n.series[0].games[0];
+// Feuille complète et cohérente avec le score 9-12.
+const SHEET = Array.from({ length: 21 }, (_, i) => [i + 1, i < 9 ? 0 : 1, 'X. Y']);
 const DETAIL = {
   events: [
     { minute: 5, home: [{ firstName: 'Rafael', lastName: 'Sanna Morais De Assis', kind: 'goal' }], away: [{ firstName: 'Mohamed', lastName: 'Chouaa', kind: 'goal' }] },
@@ -74,7 +76,7 @@ test('match déplacé : retrouvé par l\'affiche ; inconnu : compté', async () 
 
 test('site muet : score et buts du passage précédent gardés, aucune fiche relue', async () => {
   const first = nat([row()]);
-  await applyLive(first, { '2A': [live()] }, null, { now: NOW, fetchGoals: async () => Array(21).fill([1, 0, 'X. Y']) });
+  await applyLive(first, { '2A': [live()] }, null, { now: NOW, fetchGoals: async () => SHEET });
   const prev = JSON.parse(JSON.stringify(first));
   const n = nat([row()]);
   let asked = 0;
@@ -120,7 +122,7 @@ test('numéro du match sur le site gardé : fiche lue au passage suivant sans le
 
 test('meilleurs buteurs : un match introuvable sur le site et daté dans le futur ne bloque pas la série', async () => {
   const n = nat([row()]);
-  await applyLive(n, { '2A': [live()] }, null, { now: NOW, fetchGoals: async () => Array(21).fill([1, 0, 'X. Y']) });
+  await applyLive(n, { '2A': [live()] }, null, { now: NOW, fetchGoals: async () => SHEET });
   const s = n.series[0];
   s.games.push({ id: 99, date: '2027-01-08', time: '20:00', status: 'joue', hs: 0, as: 2, home: s.games[0].home, away: s.games[0].away });
   delete s.scorers;
@@ -157,7 +159,7 @@ test('cartons : gardés par match et totalisés par joueur et par équipe (senio
 
 test('cartons : fiche déjà lue pour les buts, relue une fois pour les cartons', async () => {
   const first = nat([row()]);
-  await applyLive(first, { '2A': [live()] }, null, { now: NOW, fetchGoals: async () => Array(21).fill([1, 0, 'X. Y']) });
+  await applyLive(first, { '2A': [live()] }, null, { now: NOW, fetchGoals: async () => SHEET });
   const prev = JSON.parse(JSON.stringify(first));
   for (const g of prev.series[0].games) delete g.cards;
   delete prev.series[0].cards;

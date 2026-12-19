@@ -78,6 +78,10 @@ export const MAX_DETAILS = 60;
 export const MAX_DETAILS_CATCHUP = 40;
 /** Rattrapage de la Flandre (beaucoup de matchs de jeunes) : plus de fiches par passage, toujours 1 par seconde. */
 export const MAX_DETAILS_CATCHUP_VL = 150;
+/** Feuille qui ne colle pas au score : relue une fois par jour pendant ce nombre de jours (la RBFA corrige souvent après coup). */
+export const RECHECK_DAYS = 14;
+/** Au plus ce nombre de relectures par passage (après les fiches nouvelles). */
+export const MAX_RECHECKS = 30;
 /** Au-delà de ce nombre de matchs joués sans buts, on est en rattrapage (voir aussi src/gate.mjs). */
 export const CATCHUP_THRESHOLD = 20;
 
@@ -218,6 +222,7 @@ export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, m
   for (const s of prevNat?.series ?? []) for (const g of s.games ?? []) prevGames.set(g.id, g);
   const report = { scores: 0, kept: 0, unmatched: 0, goalsRead: 0, goalsKept: 0, cardsRead: 0, scorers: [], cards: [] };
   const queue = [];
+  const rechecks = [];
   const codeOf = Object.fromEntries([...(nat.keys ?? new Map()).values()].map((k) => [k.code, true]));
 
   for (const s of nat.series) {
@@ -280,9 +285,17 @@ export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, m
       if (Array.isArray(p?.goals) && p.hs === g.hs && p.as === g.as) {
         g.goals = p.goals;
         if (wantCards && Array.isArray(p.cards)) g.cards = p.cards;
+        if (p.gk) g.gk = p.gk;
         report.goalsKept++;
-        // Fiche déjà lue avant qu'on garde les cartons : relue une fois pour eux.
-        if (wantCards && !g.cards && (rid.has(g.id) || g.rid)) queue.push({ g, id: rid.get(g.id) ?? g.rid, cards: true, cardsOnly: true });
+        // Gardien : feuille qui ne colle pas au score, relue une fois par jour pendant RECHECK_DAYS jours.
+        const today = String(now ?? '').slice(0, 10);
+        if (today && g.date && !sheetMatches(g.goals, g.hs, g.as) && dayDiff(g.date, today) <= RECHECK_DAYS && g.gk !== today && (rid.has(g.id) || g.rid)) {
+          // (la relecture reprend aussi les cartons)
+          rechecks.push({ g, id: rid.get(g.id) ?? g.rid, cards: wantCards, recheck: true });
+        } else if (wantCards && !g.cards && (rid.has(g.id) || g.rid)) {
+          // Fiche déjà lue avant qu'on garde les cartons : relue une fois pour eux.
+          queue.push({ g, id: rid.get(g.id) ?? g.rid, cards: true, cardsOnly: true });
+        }
       } else if (rid.has(g.id) || g.rid) {
         queue.push({ g, id: rid.get(g.id) ?? g.rid, cards: wantCards });
       }
@@ -291,7 +304,12 @@ export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, m
 
   // Fiches de match : les plus récentes d'abord.
   queue.sort((a, b) => `${b.g.date} ${b.g.time ?? ''}`.localeCompare(`${a.g.date} ${a.g.time ?? ''}`));
-  for (const { g, id, cards: wantCards, cardsOnly } of queue.slice(0, maxDetails)) {
+  // Relectures du gardien : après les fiches nouvelles, dans la limite restante.
+  const work = queue.slice(0, maxDetails);
+  work.push(...rechecks.slice(0, Math.min(MAX_RECHECKS, Math.max(0, maxDetails - work.length))));
+  report.rechecked = 0;
+  report.fixed = 0;
+  for (const { g, id, cards: wantCards, cardsOnly, recheck } of work) {
     try {
       // fetchGoals renvoie { goals, cards } (ou seulement la liste des buts : aucun carton).
       const res = await fetchGoals(id);
@@ -302,6 +320,17 @@ export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, m
       if (v) {
         nat.venues[v.code] ??= v.venue;
         g.venue = v.code;
+      }
+      if (recheck) {
+        // Relecture : on prend la feuille actuelle de la RBFA (corrigée ou non), une fois par jour.
+        g.gk = String(now).slice(0, 10);
+        report.rechecked++;
+        if (goals.length) {
+          if (sheetMatches(goals, g.hs, g.as)) report.fixed++;
+          g.goals = goals;
+          if (wantCards) g.cards = cards;
+        }
+        continue;
       }
       if (cardsOnly) {
         g.cards = cards;
@@ -501,6 +530,7 @@ export async function addLive(nat, prevNat, season, now, { recentOnly = false, f
     console.log(
       `${label} : ${r.scores} score(s) en avance sur les fichiers, ${r.kept} gardé(s) du passage précédent, ` +
         `${r.unmatched} match(s) non reconnu(s) ; fiches lues ${r.goalsRead}, gardées ${r.goalsKept}, en attente ${r.waiting}` +
+        ` ; gardien : ${r.rechecked} feuille(s) relue(s), ${r.fixed} corrigée(s)` +
         `${r.error ? ` (arrêt : ${r.error})` : ''} ; buteurs : ${r.scorers.join(', ') || 'aucune série complète'}` +
         ` ; cartons : ${r.cards.join(', ') || 'aucune série complète'} (${r.cardsRead} fiche(s) relue(s) pour eux)`,
     );
@@ -509,6 +539,13 @@ export async function addLive(nat, prevNat, season, now, { recentOnly = false, f
     console.log(`${label} : ${e.message}`);
     return null;
   }
+}
+
+/** La feuille donne exactement le score (buts par équipe, contre son camp pour l'autre équipe). */
+export function sheetMatches(goals, hs, as) {
+  const n = [0, 0];
+  for (const [, side, , own] of goals ?? []) n[own ? 1 - side : side]++;
+  return n[0] === hs && n[1] === as;
 }
 
 /** Jours entre deux dates 'AAAA-MM-JJ' (b - a). */

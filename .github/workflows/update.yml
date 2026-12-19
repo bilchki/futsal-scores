@@ -28,6 +28,8 @@ permissions:
   contents: read
   pages: write
   id-token: write
+  # Gardien : tient à jour le ticket « Gardien : données à vérifier ».
+  issues: write
 
 concurrency:
   group: update
@@ -98,6 +100,15 @@ jobs:
         id: deploy
         if: steps.gate.outputs.go == 'true'
         uses: actions/deploy-pages@v4
+
+      # Gardien : anomalies des données (feuilles qui ne collent pas au score, matchs sans score…) dans un ticket GitHub.
+      # Un commentaire (donc une notification) seulement quand une nouvelle anomalie apparaît. N'échoue jamais.
+      - name: Gardien
+        if: steps.gate.outputs.go == 'true'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node src/guard-cli.mjs public/donnees.json
 
       # Après la publication : les notifications renvoient vers des données déjà en ligne.
       # Abonnements gardés dans Supabase. Sans NOTIFY_URL (variable) / NOTIFY_KEY (secret), rien n'est envoyé.
