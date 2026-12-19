@@ -75,6 +75,17 @@ const byDateTime = (a, b) => `${a.date ?? '9999'} ${a.time ?? ''}`.localeCompare
  * @param rankings lignes du CSV « classements » (DIV, POS, TEAM, M, W, L, D, G+, G-, PTS, PER)
  */
 export function buildNational(results, rankings, now, homes = { teams: {} }) {
+  return buildFromFiles(results, rankings, now, homes, NATIONAL);
+}
+
+/** Province « Nationale » : réglages de buildFromFiles. */
+export const NATIONAL = { id: 'nat', name: 'Nationale', defs: NAT_SERIES, competitionId: 990, competition: 'Championnat national (RBFA)', refPrefix: 'RBFA' };
+
+/**
+ * Province construite à partir des deux fichiers (résultats, classements) de la RBFA ou de Voetbal Vlaanderen.
+ * opts : { id, name, defs (séries gardées), competitionId, competition, refPrefix, venueKey }.
+ */
+export function buildFromFiles(results, rankings, now, homes, opts) {
   const teams = {};
   const teamId = (code, name) => {
     const id = stableId(1000000000, `${code}|${name.toLowerCase()}`);
@@ -86,7 +97,7 @@ export function buildNational(results, rankings, now, homes = { teams: {} }) {
   const keys = new Map();
   // Matricule du club de chaque équipe (logos autorisés, src/logos.mjs). Non publié.
   const mats = new Map();
-  for (const def of NAT_SERIES) {
+  for (const def of opts.defs) {
     const res = results.filter((r) => r.DIV === def.code && r.HOME && r.AWAY);
     const clt = rankings.filter((r) => r.DIV === def.code && r.TEAM);
     if (!res.length && !clt.length) continue;
@@ -119,24 +130,60 @@ export function buildNational(results, rankings, now, homes = { teams: {} }) {
         if (r.REGNUMBERAWAY) mats.set(away, String(r.REGNUMBERAWAY));
         return {
           id,
-          ref: `RBFA ${def.short} J${r.MD}`, week: int(r.MD), round: r.MD || null, date, time: r.HOUR || null,
+          ref: `${opts.refPrefix} ${def.short} J${r.MD}`, week: int(r.MD), round: r.MD || null, date, time: r.HOUR || null,
           status, forfeit, home, away, hs: status === 'remis' ? null : hs, as: status === 'remis' ? null : as,
           // Salle : celle où l'équipe reçoit d'habitude (liste tenue à la main), sinon inconnue.
-          venue: homes.teams?.[`${def.code}|${r.HOME}`] ?? null,
+          venue: homes?.teams?.[`${def.code}|${r.HOME}`] ?? null,
         };
       })
       .filter((g) => g.date)
       .sort(byDateTime);
     series.push({
       id: def.id, ref: def.short, short: def.short, name: def.name, division: def.name,
-      competitionId: 990, competition: 'Championnat national (RBFA)', kind: 'championnat',
+      competitionId: opts.competitionId, competition: opts.competition, kind: 'championnat',
       rankingUpdatedAt: ranking.length ? now : null, calendarUpdatedAt: now, ranking, games,
     });
   }
-  const nat = { id: 'nat', name: 'Nationale', updatedAt: now, teams, venues: {}, series };
+  const nat = { id: opts.id, name: opts.name, updatedAt: now, teams, venues: {}, series };
   Object.defineProperty(nat, 'keys', { value: keys, enumerable: false });
   Object.defineProperty(nat, 'mats', { value: mats, enumerable: false });
   return nat;
+}
+
+/** Fichiers de Voetbal Vlaanderen (futsal, mis à jour chaque nuit), même format que ceux de la RBFA. */
+export const VV_FILES = {
+  results: 'https://static.rbfa.be/project/publiek/download/vvlresdownS.zip',
+  rankings: 'https://static.rbfa.be/project/publiek/download/vvlcltdownS.zip',
+};
+
+/**
+ * Séries de Voetbal Vlaanderen gardées (décision de Bilal, 19/12/2026) : Interprovinciale flamande et jeunes
+ * U17 et U15 (1re phase, puis 2e phase à partir de janvier). Ids fixes (98000…), comme pour la Nationale.
+ */
+export const VV_SERIES = [
+  ...['A', 'B', 'C', 'D'].map((l, i) => ({ code: `IPF${l}`, id: 98000 + i, name: `IP ${l}`, short: `IP ${l}` })),
+  ...['U17', 'U15'].flatMap((u, j) => 'ABCDEFG'.split('').flatMap((l, i) => [
+    { code: `${u}${l}`, id: 98010 + j * 20 + i, name: `${u} ${l}`, short: `${u} ${l}` },
+    { code: `2${u}${l}`, id: 98060 + j * 20 + i, name: `${u} ${l} (2e phase)`, short: `${u} ${l} (2e phase)` },
+  ])),
+];
+
+/** Province « Flandre » : réglages de buildFromFiles. */
+export const FLANDERS = { id: 'vl', name: 'Flandre', defs: VV_SERIES, competitionId: 980, competition: 'Voetbal Vlaanderen', refPrefix: 'VV' };
+
+/** Télécharge les deux fichiers de Voetbal Vlaanderen et construit la province vl. Lève une erreur en cas de problème. */
+export async function fetchFlanders(now, fetchImpl = fetch) {
+  const get = async (url) => {
+    const r = await fetchImpl(url, { headers: { 'user-agent': 'futsal-scores (application Futsal BE)' } });
+    if (!r.ok) throw new Error(`${url} : ${r.status}`);
+    return Buffer.from(await r.arrayBuffer());
+  };
+  const results = parseCsv(unzipFirst(await get(VV_FILES.results)));
+  const rankings = parseCsv(unzipFirst(await get(VV_FILES.rankings)));
+  const vl = buildFromFiles(results, rankings, now, null, FLANDERS);
+  const nGames = vl.series.reduce((n, s) => n + s.games.length, 0);
+  if (!vl.series.length || nGames === 0) throw new Error('fichiers Voetbal Vlaanderen vides');
+  return vl;
 }
 
 /** Télécharge les deux fichiers et construit la province nat. Lève une erreur en cas de problème. */

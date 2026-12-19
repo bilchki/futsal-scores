@@ -14,9 +14,9 @@ import { FORMAT_VERSION, merge, validate } from './merge.mjs';
 import { buildCalendars } from './agenda.mjs';
 import { detectEvents } from './notify.mjs';
 import { applyGeo, loadGeo } from './geo.mjs';
-import { fetchNational } from './rbfa.mjs';
+import { fetchFlanders, fetchNational } from './rbfa.mjs';
 import { addScorers } from './buteurs.mjs';
-import { addLive } from './bfl.mjs';
+import { addLive, BFL_SERIES, spreadHomeVenues } from './bfl.mjs';
 import { applyLogos, readLogos } from './logos.mjs';
 import { pendingByProvince } from './gate.mjs';
 
@@ -65,6 +65,7 @@ console.log(`Passage ${scoresOnly ? `SCORES (${Object.keys(plan).join(',') || 'a
 const captured = await scrapeAll({ full, only, limit, plan });
 const { data, report } = merge(previous, captured, new Date().toISOString(), { complete: !scoresOnly });
 await addNational(data, previous);
+await addFlanders(data, previous);
 console.log(report.join('\n'));
 const problems = validate(data, previous);
 
@@ -97,6 +98,33 @@ function writeCalendars(d) {
     bytes += Buffer.byteLength(content);
   }
   console.log(`Agendas : ${files.size} équipes (${(bytes / 1e6).toFixed(1)} Mo)`);
+}
+
+/**
+ * Flandre (Voetbal Vlaanderen) : Interprovinciale flamande, U17 et U15. Même principe que la Nationale :
+ * fichiers de la nuit, puis scores du soir, buts et salles par le site de la RBFA. Seulement avec NATIONALE=1.
+ * En cas d'échec, la version précédente est gardée.
+ */
+async function addFlanders(d, prev) {
+  if (process.env.NATIONALE !== '1') return;
+  const prevVl = (prev?.provinces ?? []).find((p) => p.id === 'vl') ?? null;
+  let vl = null;
+  try {
+    vl = await fetchFlanders(d.updatedAt);
+    console.log(`vl: ${vl.series.length} séries, ${vl.series.reduce((n, s) => n + s.games.length, 0)} matchs (Voetbal Vlaanderen)`);
+    vl.venues = { ...(prevVl?.venues ?? {}) };
+    await addLive(vl, prevVl, d.season, d.updatedAt, { recentOnly: scoresOnly, ids: BFL_SERIES.vl, label: 'direct Flandre', venues: true });
+    console.log(`vl: ${spreadHomeVenues(vl, prevVl)} match(s) avec la salle habituelle de l'équipe qui reçoit`);
+    const nLogos = applyLogos(vl, readLogos());
+    console.log(`vl: ${nLogos} équipe(s) avec le logo de leur club (accord écrit)`);
+  } catch (e) {
+    vl = prevVl;
+    console.log(`vl: lecture Voetbal Vlaanderen impossible (${e.message}), version précédente ${vl ? 'conservée' : 'absente'}`);
+  }
+  if (!vl) return;
+  const i = d.provinces.findIndex((p) => p.id === 'nat');
+  d.provinces = d.provinces.filter((p) => p.id !== 'vl');
+  d.provinces.splice(i + 1, 0, vl);
 }
 
 /** Futsal national (RBFA) : ajouté seulement avec NATIONALE=1. En cas d'échec, la version précédente est gardée. */

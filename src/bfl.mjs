@@ -20,7 +20,14 @@
 export const BFL_URL = 'https://futsalsite-prod.rbfa.be/graphql';
 
 export const BFL_QUERIES = {
-  calendar: { name: 'GetSeriesCalendar', hash: 'bf4ec6f8c53154da0406f98cd9d3562bfb856eee3db4345b589bf2c2a8ca9da9' },
+  calendar: {
+    name: 'GetSeriesCalendar',
+    hash: 'bf4ec6f8c53154da0406f98cd9d3562bfb856eee3db4345b589bf2c2a8ca9da9',
+    // Texte de la requête (celui du site) : renvoyé quand le serveur ne connaît pas encore l'empreinte.
+    text: 'query GetSeriesCalendar($seriesId: ID!, $endDate: String!, $startDate: String!, $language: Language!) { seriesCalendar(seriesId: $seriesId, startDate: $startDate, endDate: $endDate, language: $language) { id state startTime homeTeam { id name clubId logo } awayTeam { id name clubId logo } outcome { status homeTeamGoals homeTeamPenaltiesScored awayTeamGoals awayTeamPenaltiesScored subscript } series { id } officials { lastName firstName status personAssigned } showScore startDateTimeInThePassed } }',
+    // Aucun match dans la période : le site répond « null ».
+    empty: [],
+  },
   match: { name: 'GetMatchDetail', hash: 'e4194e20528d04a046bd71ea20a044dbd445144b1104f5e6f5992cfdcf43a793' },
 };
 
@@ -38,7 +45,32 @@ export const BFL_SERIES = {
     '17A': 'CHP_130119',
     '15A': 'CHP_130120',
   },
+  /**
+   * Voetbal Vlaanderen (province vl) : Interprovinciale flamande, U17 et U15 (1re et 2e phase).
+   * Relevés le 19/12/2026 avec la requête « competitions » du site (discipline Futsal, comité Voetbal Vlaanderen).
+   */
+  vl: {
+    IPFA: 'CHP_135721', IPFB: 'CHP_135720', IPFC: 'CHP_132786', IPFD: 'CHP_134762',
+    U17A: 'CHP_134670', U17B: 'CHP_134671', U17C: 'CHP_134672', U17D: 'CHP_134673', U17E: 'CHP_130266', U17F: 'CHP_130268', U17G: 'CHP_130505',
+    U15A: 'CHP_134674', U15B: 'CHP_134675', U15C: 'CHP_134676', U15D: 'CHP_134677', U15E: 'CHP_134678', U15F: 'CHP_130267', U15G: 'CHP_132325',
+    '2U17A': 'CHP_132234', '2U17B': 'CHP_132235', '2U17C': 'CHP_132236', '2U17D': 'CHP_132237', '2U17E': 'CHP_132238', '2U17F': 'CHP_131513', '2U17G': 'CHP_136690',
+    '2U15A': 'CHP_132239', '2U15B': 'CHP_132240', '2U15C': 'CHP_132241', '2U15D': 'CHP_132242', '2U15E': 'CHP_132243', '2U15F': 'CHP_132244', '2U15G': 'CHP_131514',
+  },
 };
+
+/** Salle d'une fiche de match (province vl) : code stable VL-… et { name, city }, ou null. */
+export function venueOf(location) {
+  const name = String(location?.name ?? '').replace(/\s+/g, ' ').trim();
+  if (!name) return null;
+  const city = String(location?.city ?? '').replace(/\s+/g, ' ').trim() || null;
+  let h = 2166136261;
+  const key = `${name}|${city ?? ''}`.toLowerCase();
+  for (let i = 0; i < key.length; i++) {
+    h ^= key.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return { code: `VL-${(h >>> 0).toString(36).toUpperCase()}`, venue: { name, city } };
+}
 
 /** Fiches de match lues au plus par passage (une requête par seconde) : 60 en temps normal, 40 en rattrapage
  * (rattrapage étalé : un passage toutes les 30 min, voir src/gate.mjs). */
@@ -126,6 +158,41 @@ export function cardsOf(detail) {
   return out.sort((a, b) => (a[0] ?? 99) - (b[0] ?? 99));
 }
 
+/**
+ * Salles de la Flandre : celle lue sur la fiche du match, sinon celle du passage précédent, sinon la salle
+ * où l'équipe qui reçoit a joué son dernier match à domicile connu. Renvoie le nombre de matchs complétés.
+ */
+export function spreadHomeVenues(vl, prevVl) {
+  const prev = new Map();
+  for (const s of prevVl?.series ?? []) for (const g of s.games ?? []) if (g.venue) prev.set(g.id, g.venue);
+  // Équipe (par son nom : une même équipe a un id par phase) → [date, salle] du dernier match à domicile connu.
+  const home = new Map();
+  const nameOf = (id) => String(vl.teams?.[id]?.name ?? id).toLowerCase();
+  for (const s of vl.series) {
+    for (const g of s.games) {
+      if (!g.venue && prev.has(g.id)) g.venue = prev.get(g.id);
+      if (g.venue && vl.venues[g.venue] && g.hs != null) {
+        const k = home.get(nameOf(g.home));
+        if (!k || g.date > k[0]) home.set(nameOf(g.home), [g.date, g.venue]);
+      }
+    }
+  }
+  let n = 0;
+  for (const s of vl.series) {
+    for (const g of s.games) {
+      if (g.venue && !vl.venues[g.venue]) g.venue = null;
+      if (!g.venue && home.has(nameOf(g.home))) {
+        g.venue = home.get(nameOf(g.home))[1];
+        n++;
+      }
+    }
+  }
+  // Salles qui ne servent plus : retirées.
+  const used = new Set(vl.series.flatMap((s) => s.games.map((g) => g.venue)).filter(Boolean));
+  for (const c of Object.keys(vl.venues)) if (!used.has(c)) delete vl.venues[c];
+  return n;
+}
+
 const finishedScore = (m) => {
   const o = m?.outcome;
   if (m?.state !== 'finished' || o?.status !== 'finished') return null;
@@ -144,7 +211,7 @@ const dayDiff = (a, b) => Math.abs(Date.parse(`${a}T00:00:00Z`) - Date.parse(`${
  *   fetchGoals  async (bflMatchId) → buts (goalsOf) ; appelée au plus MAX_DETAILS fois
  * Renvoie un petit bilan pour le journal.
  */
-export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, maxDetails = MAX_DETAILS } = {}) {
+export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, maxDetails = MAX_DETAILS, venues = false } = {}) {
   const prevGames = new Map();
   for (const s of prevNat?.series ?? []) for (const g of s.games ?? []) prevGames.set(g.id, g);
   const report = { scores: 0, kept: 0, unmatched: 0, goalsRead: 0, goalsKept: 0, cardsRead: 0, scorers: [], cards: [] };
@@ -228,6 +295,12 @@ export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, m
       const res = await fetchGoals(id);
       const goals = Array.isArray(res) ? res : (res?.goals ?? []);
       const cards = Array.isArray(res) ? [] : (res?.cards ?? []);
+      // Salle du match (province vl seulement : les fichiers de Voetbal Vlaanderen ne la donnent pas).
+      const v = venues && !Array.isArray(res) ? venueOf(res?.location) : null;
+      if (v) {
+        nat.venues[v.code] ??= v.venue;
+        g.venue = v.code;
+      }
       if (cardsOnly) {
         g.cards = cards;
         report.cardsRead++;
@@ -257,6 +330,9 @@ export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, m
     const today = String(now ?? '').slice(0, 10);
     const lost = (g) => !g.rid && !Array.isArray(g.goals) && (g.date > today || daysBetween(g.date, today) > 3);
     if (!played.length || played.some((g) => !Array.isArray(g.goals) && !lost(g))) continue;
+    // Pas de classement si trop de matchs n'ont jamais été trouvés sur le site (série non lue, ou mal reliée) :
+    // il serait faux. Au plus 1 match sur 20 (1 match toléré dans une petite série).
+    if (played.filter(lost).length > Math.max(1, played.length / 20)) continue;
     const tally = new Map();
     for (const g of played) {
       for (const [, side, name, own] of g.goals ?? []) {
@@ -325,18 +401,31 @@ export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, m
 }
 
 /** Requête GraphQL pré-enregistrée. */
-async function query(q, variables, fetchImpl) {
+async function query(q, variables, fetchImpl, withText = false) {
+  const body = { operationName: q.name, variables, extensions: { persistedQuery: { version: 1, sha256Hash: q.hash } } };
+  if (withText) body.query = q.text;
   const r = await fetchImpl(BFL_URL, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'user-agent': UA },
-    body: JSON.stringify({ operationName: q.name, variables, extensions: { persistedQuery: { version: 1, sha256Hash: q.hash } } }),
+    body: JSON.stringify(body),
     signal: AbortSignal.timeout(30000),
   });
   if (!r.ok) throw new Error(`${q.name} : HTTP ${r.status}`);
   const j = await r.json();
-  if (j.errors?.length) throw new Error(`${q.name} : ${j.errors[0].message ?? 'erreur'}`);
+  if (j.errors?.length) {
+    const msg = j.errors[0].message ?? 'erreur';
+    // Empreinte inconnue de ce serveur (cache des requêtes) : une seule nouvelle tentative, avec le texte s'il est connu.
+    if (/PersistedQueryNotFound/i.test(msg) && !withText) {
+      await pause(1000);
+      return query(q, variables, fetchImpl, true);
+    }
+    throw new Error(`${q.name} : ${msg}`);
+  }
   const v = j.data ? Object.values(j.data)[0] : null;
-  if (v == null) throw new Error(`${q.name} : réponse vide`);
+  if (v == null) {
+    if (q.empty && j.data) return q.empty;
+    throw new Error(`${q.name} : réponse vide`);
+  }
   return v;
 }
 
@@ -371,9 +460,9 @@ export function seasonWindows(season, now) {
 }
 
 /** Lit le site et complète nat. Ne lève jamais d'erreur : tout problème est écrit dans le journal. */
-export async function addLive(nat, prevNat, season, now, { recentOnly = false, fetchImpl = fetch } = {}) {
+export async function addLive(nat, prevNat, season, now, { recentOnly = false, fetchImpl = fetch, ids = BFL_SERIES.ids, label = 'direct RBFA', venues = false } = {}) {
   if (season !== BFL_SERIES.season) {
-    console.log(`direct RBFA : identifiants des séries pour ${BFL_SERIES.season}, saison actuelle ${season} → à relever (src/bfl.mjs)`);
+    console.log(`${label} : identifiants des séries pour ${BFL_SERIES.season}, saison actuelle ${season} → à relever (src/bfl.mjs)`);
   }
   // Passage rapide (soir de match) : seulement les 10 derniers jours. Passage complet : toute la saison.
   // Rattrapage (beaucoup de fiches manquantes) : toute la saison et 300 fiches, même en passage rapide.
@@ -384,7 +473,7 @@ export async function addLive(nat, prevNat, season, now, { recentOnly = false, f
   const windows = recentOnly && !(catchup && (unknown || !prevNat)) ? recentWindow(now) : seasonWindows(season, now);
   const live = {};
   let failed = 0;
-  for (const [code, seriesId] of Object.entries(BFL_SERIES.ids)) {
+  for (const [code, seriesId] of Object.entries(ids)) {
     try {
       const list = [];
       for (const [startDate, endDate] of windows) {
@@ -397,25 +486,25 @@ export async function addLive(nat, prevNat, season, now, { recentOnly = false, f
     } catch (e) {
       failed++;
       live[code] = null;
-      console.log(`direct RBFA ${code} : ${e.message}`);
+      console.log(`${label} ${code} : ${e.message}`);
     }
   }
   const fetchGoals = async (matchId) => {
     await pause(1000);
     const detail = await query(BFL_QUERIES.match, { matchId: String(matchId), language: 'fr' }, fetchImpl);
-    return { goals: goalsOf(detail), cards: cardsOf(detail) };
+    return { goals: goalsOf(detail), cards: cardsOf(detail), location: detail?.location ?? null };
   };
   try {
-    const r = await applyLive(nat, live, prevNat, { fetchGoals, now, season, maxDetails: catchup ? MAX_DETAILS_CATCHUP : MAX_DETAILS });
+    const r = await applyLive(nat, live, prevNat, { fetchGoals, now, season, maxDetails: catchup ? MAX_DETAILS_CATCHUP : MAX_DETAILS, venues });
     console.log(
-      `direct RBFA : ${r.scores} score(s) en avance sur les fichiers, ${r.kept} gardé(s) du passage précédent, ` +
+      `${label} : ${r.scores} score(s) en avance sur les fichiers, ${r.kept} gardé(s) du passage précédent, ` +
         `${r.unmatched} match(s) non reconnu(s) ; fiches lues ${r.goalsRead}, gardées ${r.goalsKept}, en attente ${r.waiting}` +
         `${r.error ? ` (arrêt : ${r.error})` : ''} ; buteurs : ${r.scorers.join(', ') || 'aucune série complète'}` +
         ` ; cartons : ${r.cards.join(', ') || 'aucune série complète'} (${r.cardsRead} fiche(s) relue(s) pour eux)`,
     );
     return r;
   } catch (e) {
-    console.log(`direct RBFA : ${e.message}`);
+    console.log(`${label} : ${e.message}`);
     return null;
   }
 }
