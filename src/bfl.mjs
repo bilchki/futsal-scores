@@ -301,13 +301,15 @@ export function useLiveRanking(s, teams, mats, names) {
   return true;
 }
 
-/** Garde le classement déjà publié s'il compte plus de matchs joués que le nouveau (mêmes équipes). Renvoie true si gardé. */
+/**
+ * Site RBFA sans réponse : on garde le classement déjà publié (mêmes équipes). Le classement des fichiers
+ * ne sert qu'en tout dernier recours, quand aucun classement n'a encore été publié. Renvoie true si gardé.
+ */
 export function keepPreviousRanking(s, prev) {
-  const played = (rows) => (rows ?? []).reduce((n, r) => n + (r.played ?? 0), 0);
   if (!prev?.ranking?.length) return false;
   const ids = new Set((s.ranking ?? []).map((r) => r.teamId));
-  if (s.ranking?.length && !prev.ranking.every((r) => ids.has(r.teamId))) return false;
-  if (played(prev.ranking) <= played(s.ranking)) return false;
+  for (const g of s.games ?? []) { ids.add(g.home); ids.add(g.away); }
+  if (!prev.ranking.every((r) => ids.has(r.teamId))) return false;
   s.ranking = prev.ranking.map((r) => ({ ...r }));
   s.rankingUpdatedAt = prev.rankingUpdatedAt ?? s.rankingUpdatedAt;
   return true;
@@ -651,16 +653,18 @@ export async function addLive(nat, prevNat, season, now, { recentOnly = false, f
         done.push(code);
       } else console.log(`${label} ${code} : classement du site non reconnu`);
     }
-    // Sans le site : jamais de retour en arrière (classement des fichiers plus ancien que celui déjà publié).
+    // Sans le site : le classement déjà publié, jamais celui des fichiers (sauf s'il n'y en a pas encore).
     const prevById = new Map((prevNat?.series ?? []).map((x) => [x.id, x]));
     const kept = [];
     for (const s of nat.series) {
       const code = nat.keys?.get(s.games?.[0]?.id)?.code;
       if (code && done.includes(code)) continue;
+      // Le site a répondu mais ses équipes ne correspondent pas (ou pas de classement) : seule source = fichiers.
+      if (code && liveRankings[code] !== undefined) continue;
       const p = prevById.get(s.id);
       if (keepPreviousRanking(s, p)) kept.push(code ?? s.id);
     }
-    if (kept.length) console.log(`${label} : classement précédent gardé (plus à jour que les fichiers) pour ${kept.join(', ')}`);
+    if (kept.length) console.log(`${label} : site sans classement, classement déjà publié gardé pour ${kept.join(', ')}`);
     console.log(`${label} : classements du site pour ${done.join(', ') || 'aucune série'}`);
     console.log(
       `${label} : ${r.scores} score(s) en avance sur les fichiers, ${r.kept} gardé(s) du passage précédent, ` +
@@ -672,7 +676,7 @@ export async function addLive(nat, prevNat, season, now, { recentOnly = false, f
     return r;
   } catch (e) {
     console.log(`${label} : ${e.message}`);
-    // Même en cas d'erreur : jamais un classement plus ancien que celui déjà publié.
+    // Même en cas d'erreur : le classement déjà publié, pas celui des fichiers.
     const prevById = new Map((prevNat?.series ?? []).map((x) => [x.id, x]));
     for (const s of nat.series) keepPreviousRanking(s, prevById.get(s.id));
     return null;

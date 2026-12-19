@@ -218,15 +218,16 @@ test('classement du site RBFA à la place de celui des fichiers', async () => {
   assert.deepEqual(s2.ranking.map((r) => r.teamId), ['B', 'A']);
 });
 
-test('sans le site, le classement ne recule jamais', async () => {
+test('sans le site : classement déjà publié, jamais celui des fichiers', async () => {
   const { keepPreviousRanking } = await import('../src/bfl.mjs');
   const rows = (p) => [{ teamId: 'A', played: p, points: 3 * p }, { teamId: 'B', played: p, points: 0 }];
-  const s = { ranking: rows(9), rankingUpdatedAt: 'nouveau' };
-  assert.equal(keepPreviousRanking(s, { ranking: rows(10), rankingUpdatedAt: 'avant' }), true);
-  assert.deepEqual([s.ranking[0].played, s.rankingUpdatedAt], [10, 'avant']);
-  const s2 = { ranking: rows(11) };
-  assert.equal(keepPreviousRanking(s2, { ranking: rows(10) }), false);
+  const s = { ranking: rows(11), rankingUpdatedAt: 'fichiers', games: [] };
+  assert.equal(keepPreviousRanking(s, { ranking: rows(10), rankingUpdatedAt: 'site' }), true);
+  assert.deepEqual([s.ranking[0].played, s.rankingUpdatedAt], [10, 'site']);
+  // Rien de publié avant : dernier recours, les fichiers.
+  const s2 = { ranking: rows(11), games: [] };
+  assert.equal(keepPreviousRanking(s2, null), false);
   assert.equal(s2.ranking[0].played, 11);
   // Équipes différentes (nouvelle saison) : jamais l'ancien.
-  assert.equal(keepPreviousRanking({ ranking: [{ teamId: 'C', played: 1 }] }, { ranking: rows(10) }), false);
+  assert.equal(keepPreviousRanking({ ranking: [{ teamId: 'C', played: 1 }], games: [] }, { ranking: rows(10) }), false);
 });
