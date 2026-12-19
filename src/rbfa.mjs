@@ -162,10 +162,11 @@ export const VV_FILES = {
  */
 export const VV_SERIES = [
   ...['A', 'B', 'C', 'D'].map((l, i) => ({ code: `IPF${l}`, id: 98000 + i, name: `IP ${l}`, short: `IP ${l}` })),
-  ...['U17', 'U15'].flatMap((u, j) => 'ABCDEFG'.split('').flatMap((l, i) => [
-    { code: `${u}${l}`, id: 98010 + j * 20 + i, name: `${u} ${l}`, short: `${u} ${l}` },
-    { code: `2${u}${l}`, id: 98060 + j * 20 + i, name: `${u} ${l} (2e phase)`, short: `${u} ${l} (2e phase)` },
-  ])),
+  // Par âge : les 7 séries de la 1re phase, puis les 7 de la 2e phase (à partir de janvier).
+  ...['U17', 'U15'].flatMap((u, j) => [
+    ...'ABCDEFG'.split('').map((l, i) => ({ code: `${u}${l}`, id: 98010 + j * 20 + i, name: `${u} ${l}`, short: `${u} ${l}` })),
+    ...'ABCDEFG'.split('').map((l, i) => ({ code: `2${u}${l}`, id: 98060 + j * 20 + i, name: `${u} ${l} (2e phase)`, short: `${u} ${l} (2e phase)` })),
+  ]),
 ];
 
 /** Province « Flandre » : réglages de buildFromFiles. */
