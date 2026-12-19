@@ -16,7 +16,7 @@ import { detectEvents } from './notify.mjs';
 import { applyGeo, loadGeo } from './geo.mjs';
 import { fetchFlanders, fetchNational } from './rbfa.mjs';
 import { addScorers } from './buteurs.mjs';
-import { addLive, BFL_SERIES, spreadHomeVenues } from './bfl.mjs';
+import { addLive, BFL_SERIES, MAX_DETAILS_CATCHUP_VL, spreadHomeVenues } from './bfl.mjs';
 import { applyLogos, readLogos } from './logos.mjs';
 import { pendingByProvince } from './gate.mjs';
 
@@ -113,7 +113,7 @@ async function addFlanders(d, prev) {
     vl = await fetchFlanders(d.updatedAt);
     console.log(`vl: ${vl.series.length} séries, ${vl.series.reduce((n, s) => n + s.games.length, 0)} matchs (Voetbal Vlaanderen)`);
     vl.venues = { ...(prevVl?.venues ?? {}) };
-    await addLive(vl, prevVl, d.season, d.updatedAt, { recentOnly: scoresOnly, ids: BFL_SERIES.vl, label: 'direct Flandre', venues: true });
+    await addLive(vl, prevVl, d.season, d.updatedAt, { recentOnly: scoresOnly, ids: BFL_SERIES.vl, label: 'direct Flandre', venues: true, maxCatchup: MAX_DETAILS_CATCHUP_VL });
     console.log(`vl: ${spreadHomeVenues(vl, prevVl)} match(s) avec la salle habituelle de l'équipe qui reçoit`);
     const nLogos = applyLogos(vl, readLogos());
     console.log(`vl: ${nLogos} équipe(s) avec le logo de leur club (accord écrit)`);

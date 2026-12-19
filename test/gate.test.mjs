@@ -91,7 +91,7 @@ test('fusion : province sautée gardée telle quelle, date du dernier relevé co
 test('rattrapage des buteurs nationaux : un passage toutes les 30 min, même la nuit', async () => {
   const { decide } = await import('../src/gate.mjs');
   const played = (n, goals) => Array.from({ length: n }, (_, i) => ({ id: i, date: '2026-11-01', time: '20:00', status: 'joue', hs: 1, as: 0, ...(goals ? { goals: [[1, 0, 'X. Y']] } : {}) }));
-  const at = (games) => ({ updatedAt: '2026-12-18T00:00:00Z', completeAt: '2026-12-17T20:00:00Z', provinces: [{ id: 'nat', series: [{ games }] }] });
+  const at = (games) => ({ updatedAt: '2026-12-18T00:00:00Z', completeAt: '2026-12-17T20:00:00Z', provinces: [{ id: 'nat', series: [{ games }] }, { id: 'vl', series: [] }] });
   const night = new Date('2026-12-18T00:35:00Z'); // 1h35 à Bruxelles
   assert.deepEqual([decide(at(played(30)), night).go, decide(at(played(30)), night).need], [true, 30]);
   assert.equal(decide(at([...played(30, true), ...played(5)]), night).go, false);
@@ -100,7 +100,7 @@ test('rattrapage des buteurs nationaux : un passage toutes les 30 min, même la 
 test('rattrapage des cartons seuls (fiches déjà lues pour les buts) : à chaque passage de 15 min', async () => {
   const { decide } = await import('../src/gate.mjs');
   const games = Array.from({ length: 30 }, (_, i) => ({ id: i, rid: String(i), date: '2026-11-01', time: '20:00', status: 'joue', hs: 1, as: 0, goals: [[1, 0, 'X. Y']] }));
-  const d = { updatedAt: '2026-12-18T00:22:00Z', completeAt: '2026-12-17T20:00:00Z', provinces: [{ id: 'nat', series: [{ name: 'Division 1', games }] }] };
+  const d = { updatedAt: '2026-12-18T00:22:00Z', completeAt: '2026-12-17T20:00:00Z', provinces: [{ id: 'nat', series: [{ name: 'Division 1', games }] }, { id: 'vl', series: [] }] };
   const r = decide(d, new Date('2026-12-18T00:37:00Z'));
   assert.deepEqual([r.catchup, r.need, r.go], [true, 12, true]);
   // Cartons tous relus : fin du rattrapage, retour au rythme normal.

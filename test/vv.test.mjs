@@ -58,3 +58,13 @@ test('pas de meilleurs buteurs pour une série que le site n’a pas donnée', a
   assert.deepEqual(r.scorers, []);
   assert.equal(vl.series[0].scorers, undefined);
 });
+
+test('région manquante dans les données (Flandre pas encore publiée) : passage tout de suite', () => {
+  const at = new Date('2026-12-19T10:00:00Z');
+  const base = { updatedAt: '2026-12-19T09:55:00Z', completeAt: '2026-12-19T02:00:00Z' };
+  const without = decide({ ...base, provinces: [{ id: 'nat', series: [] }, { id: 'bbw', series: [] }] }, at);
+  assert.equal(without.go, true);
+  assert.equal(without.mode, 'scores');
+  const withVl = decide({ ...base, provinces: [{ id: 'nat', series: [] }, { id: 'vl', series: [] }, { id: 'bbw', series: [] }] }, at);
+  assert.equal(withVl.go, false);
+});

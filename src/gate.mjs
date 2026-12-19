@@ -59,9 +59,14 @@ export function decide(data, now = new Date()) {
   if (catchup) need = Math.min(need, missing({ goalsOnly: true }) > CATCHUP_THRESHOLD ? 30 : 12);
   // Relevé « scores » (quelques pages) quand des matchs attendent leur score ; relevé complet
   // (toutes les séries, classements, calendrier) au moins une fois toutes les 20 h.
+  // Flandre ajoutée au robot mais pas encore dans les données publiées : passage tout de suite.
+  // Seulement quand la Nationale est là (lecture RBFA activée, variable NATIONALE=1).
+  const has = (id) => (data?.provinces ?? []).some((p) => p.id === id);
+  const missingRegion = has('nat') && !has('vl');
+  if (missingRegion) need = 0;
   const completeAge = data?.completeAt ? Math.floor((now.getTime() - Date.parse(data.completeAt)) / 60000) : Infinity;
   const mode = need < 840 && completeAge < 20 * 60 ? 'scores' : 'complet';
-  return { go: age >= need, age, need, recent, old, mode, catchup };
+  return { go: age >= need, age, need, recent, old, mode, catchup, missingRegion };
 }
 
 /** Matchs terminés (1 à 36 h après le coup d'envoi) sans score, par province lffs.eu : { bbw: Set(ids) }. */

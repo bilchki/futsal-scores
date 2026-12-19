@@ -76,6 +76,8 @@ export function venueOf(location) {
  * (rattrapage étalé : un passage toutes les 30 min, voir src/gate.mjs). */
 export const MAX_DETAILS = 60;
 export const MAX_DETAILS_CATCHUP = 40;
+/** Rattrapage de la Flandre (beaucoup de matchs de jeunes) : plus de fiches par passage, toujours 1 par seconde. */
+export const MAX_DETAILS_CATCHUP_VL = 150;
 /** Au-delà de ce nombre de matchs joués sans buts, on est en rattrapage (voir aussi src/gate.mjs). */
 export const CATCHUP_THRESHOLD = 20;
 
@@ -460,7 +462,7 @@ export function seasonWindows(season, now) {
 }
 
 /** Lit le site et complète nat. Ne lève jamais d'erreur : tout problème est écrit dans le journal. */
-export async function addLive(nat, prevNat, season, now, { recentOnly = false, fetchImpl = fetch, ids = BFL_SERIES.ids, label = 'direct RBFA', venues = false } = {}) {
+export async function addLive(nat, prevNat, season, now, { recentOnly = false, fetchImpl = fetch, ids = BFL_SERIES.ids, label = 'direct RBFA', venues = false, maxCatchup = MAX_DETAILS_CATCHUP } = {}) {
   if (season !== BFL_SERIES.season) {
     console.log(`${label} : identifiants des séries pour ${BFL_SERIES.season}, saison actuelle ${season} → à relever (src/bfl.mjs)`);
   }
@@ -495,7 +497,7 @@ export async function addLive(nat, prevNat, season, now, { recentOnly = false, f
     return { goals: goalsOf(detail), cards: cardsOf(detail), location: detail?.location ?? null };
   };
   try {
-    const r = await applyLive(nat, live, prevNat, { fetchGoals, now, season, maxDetails: catchup ? MAX_DETAILS_CATCHUP : MAX_DETAILS, venues });
+    const r = await applyLive(nat, live, prevNat, { fetchGoals, now, season, maxDetails: catchup ? maxCatchup : MAX_DETAILS, venues });
     console.log(
       `${label} : ${r.scores} score(s) en avance sur les fichiers, ${r.kept} gardé(s) du passage précédent, ` +
         `${r.unmatched} match(s) non reconnu(s) ; fiches lues ${r.goalsRead}, gardées ${r.goalsKept}, en attente ${r.waiting}` +
