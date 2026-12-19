@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { usePreviousCalendar, useSiteCalendar } from './sitecal.mjs';
 /**
  * Futsal national en direct : site officiel « Belgian Futsal League » de la RBFA (futsalsite-prod.rbfa.be).
  * Les fichiers CSV de la RBFA (src/rbfa.mjs) ne sont régénérés qu'une fois par nuit ; ce site est à jour
@@ -605,24 +606,38 @@ export async function addLive(nat, prevNat, season, now, { recentOnly = false, f
   // Toute la saison seulement si des matchs sans buts n'ont pas encore leur numéro sur le site
   // (premier rattrapage) ou au passage complet ; sinon les 10 derniers jours suffisent.
   const unknown = (prevNat?.series ?? []).some((x) => (x.games ?? []).some((g) => g.hs != null && g.status !== 'forfait' && !Array.isArray(g.goals) && !g.rid));
-  const windows = recentOnly && !(catchup && (unknown || !prevNat)) ? recentWindow(now) : seasonWindows(season, now);
+  void unknown;
+  // Calendrier : toute la saison, par tranches de 3 mois (une demande plus longue échoue souvent),
+  // trois essais par tranche (le site renvoie parfois une erreur 500/502).
+  const windows = seasonWindows(season, `${String(season).split('-')[1]}-07-15T00:00:00Z`);
   const live = {};
   const liveRankings = {};
   let failed = 0;
   for (const [code, seriesId] of Object.entries(ids)) {
-    try {
-      const list = [];
-      for (const [startDate, endDate] of windows) {
-        const part = await query(BFL_QUERIES.calendar, { seriesId, startDate, endDate, language: 'fr' }, fetchImpl);
-        if (!Array.isArray(part)) throw new Error('calendrier illisible');
-        list.push(...part);
-        await pause(1000);
+    const list = [];
+    let broken = false;
+    for (const [startDate, endDate] of windows) {
+      let part;
+      for (let attempt = 1; attempt <= 3 && part === undefined; attempt++) {
+        try {
+          await pause(attempt * 1000);
+          const p = await query(BFL_QUERIES.calendar, { seriesId, startDate, endDate, language: 'fr' }, fetchImpl);
+          if (!Array.isArray(p)) throw new Error('calendrier illisible');
+          part = p;
+        } catch (e) {
+          if (attempt === 3) console.log(`${label} ${code} ${startDate} : ${e.message}`);
+        }
       }
-      live[code] = list;
-    } catch (e) {
+      if (part === undefined) {
+        broken = true;
+        break;
+      }
+      list.push(...part);
+    }
+    if (!broken) live[code] = list;
+    else {
       failed++;
       live[code] = null;
-      console.log(`${label} ${code} : ${e.message}`);
     }
     // Classement : lu même si le calendrier n'a pas répondu ; deux essais (le site renvoie parfois une erreur 500).
     for (let attempt = 1; attempt <= 2 && liveRankings[code] === undefined; attempt++) {
@@ -641,6 +656,26 @@ export async function addLive(nat, prevNat, season, now, { recentOnly = false, f
     const detail = await query(BFL_QUERIES.match, { matchId: String(matchId), language: 'fr' }, fetchImpl);
     return { goals: goalsOf(detail), cards: cardsOf(detail), location: detail?.location ?? null };
   };
+  // Calendrier du site à la place de celui des fichiers ; site sans réponse : matchs déjà publiés ; sinon fichiers.
+  const cal = { site: [], previous: [], files: [] };
+  const prevSeries = new Map((prevNat?.series ?? []).map((x) => [x.id, x]));
+  for (const s of nat.series) {
+    const code = nat.keys?.get(s.games?.[0]?.id)?.code;
+    if (!code || !(code in live)) continue;
+    if (Array.isArray(live[code]) && live[code].length) {
+      const r = useSiteCalendar(nat, s, code, live[code], { refPrefix: nat.id === 'vl' ? 'VV' : 'RBFA' });
+      if (r.skipped) {
+        cal.files.push(code);
+        console.log(`${label} ${code} : calendrier du site non utilisé (${r.skipped}), fichiers gardés`);
+      } else {
+        cal.site.push(code);
+        if (r.added || r.dropped || r.newTeams) console.log(`${label} ${code} : ${r.added} match(s) ajouté(s), ${r.dropped} retiré(s), ${r.newTeams} équipe(s) nouvelle(s)`);
+      }
+    } else if (live[code] === null && usePreviousCalendar(nat, s, code, prevSeries.get(s.id), prevNat?.teams)) {
+      cal.previous.push(code);
+    } else cal.files.push(code);
+  }
+  console.log(`${label} : calendrier du site pour ${cal.site.length} série(s)${cal.previous.length ? `, déjà publié pour ${cal.previous.join(', ')}` : ''}${cal.files.length ? `, fichiers pour ${cal.files.join(', ')}` : ''}`);
   try {
     const r = await applyLive(nat, live, prevNat, { fetchGoals, now, season, maxDetails: catchup ? maxCatchup : MAX_DETAILS, venues });
     // Classements du site (à jour) à la place de ceux des fichiers.
