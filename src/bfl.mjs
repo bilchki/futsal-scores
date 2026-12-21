@@ -102,7 +102,7 @@ export function venueOf(location) {
   return { code: `VL-${(h >>> 0).toString(36).toUpperCase()}`, venue: { name, city } };
 }
 
-/** Fiches de match lues au plus par passage (une requête par seconde) : 60 en temps normal, 40 en rattrapage
+/** Fiches de match lues au plus par passage (une requête par seconde) : 60 en temps normal, 120 en rattrapage
  * (rattrapage étalé : un passage toutes les 30 min, voir src/gate.mjs). */
 export const MAX_DETAILS = 60;
 export const MAX_DETAILS_CATCHUP = 120;
