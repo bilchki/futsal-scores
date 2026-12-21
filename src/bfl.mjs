@@ -105,7 +105,7 @@ export function venueOf(location) {
 /** Fiches de match lues au plus par passage (une requête par seconde) : 60 en temps normal, 40 en rattrapage
  * (rattrapage étalé : un passage toutes les 30 min, voir src/gate.mjs). */
 export const MAX_DETAILS = 60;
-export const MAX_DETAILS_CATCHUP = 40;
+export const MAX_DETAILS_CATCHUP = 120;
 /** Fiches déjà lues, relues seulement pour les cartons / la composition : limite à part (lecture courte, 1 s chacune). */
 export const MAX_REFILLS = 250;
 /** Rattrapage de la Flandre (beaucoup de matchs de jeunes) : plus de fiches par passage, toujours 1 par seconde. */
