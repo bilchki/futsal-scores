@@ -1,20 +1,31 @@
 # futsal-scores
 
-Robot qui relève **trois fois par soir (vers 21h, 22h et minuit, heure de Bruxelles)** les scores, calendriers et classements **publics** du futsal francophone belge sur [lffs.eu](https://www.lffs.eu/), et les publie dans un fichier JSON pour une application mobile.
+Robot qui relève les scores, calendriers et classements **publics** du futsal belge et les publie dans un fichier JSON pour l'application mobile **Futsal BE** :
+- **futsal francophone** (5 provinces + Interprovinciale) sur [lffs.eu](https://www.lffs.eu/) ;
+- **divisions nationales** (D1, D2, dames, jeunes) sur le site et les fichiers publics de la RBFA, avec les buteurs, les cartons et la composition des matchs des séries seniors ;
+- **Flandre** (Interprovinciale flamande, U17 et U15) sur les pages publiques de Voetbal Vlaanderen.
+
+Il reçoit un signal toutes les 15 minutes (GitHub et une horloge Supabase), mais ne lit les sites que si c'est utile (un match sans score, des données trop anciennes) : voir `src/gate.mjs`. Le site n'est republié qu'à ce moment-là.
 
 **Projet indépendant, non affilié à la LFFS.**
 
-## Comment il lit le site
+## Comment il lit lffs.eu
 - Il ouvre les pages publiques « Compétitions » (5 provinces + interprovinciale) **comme un visiteur**, dans un vrai navigateur, et choisit chaque série dans le menu de la page.
 - Il n'envoie **aucune requête directe** aux serveurs de données et ne contourne aucune protection.
 - Il attend **au moins 10 secondes** entre deux actions (délai demandé par le `robots.txt` de lffs.eu).
 - Le calendrier complet n'est relu que le lundi matin ; les autres passages ne lisent que les classements et les matchs récents.
 
 ## Données personnelles
-Ne sont **jamais** repris : noms des arbitres, contacts des clubs (e-mails, téléphones), codes d'encodage des matchs, frais, logos. Chaque objet est reconstruit champ par champ (`src/sanitize.mjs`) et une vérification bloque la publication si un champ interdit apparaît.
+Ne sont **jamais** repris : noms des arbitres, contacts des clubs (e-mails, téléphones), codes d'encodage des matchs, frais.
+Les **joueurs** (buts, cartons, présence) ne sont repris que pour les séries nationales seniors, avec l'initiale du prénom et le nom de famille.
+Les **logos** de `site/logos/` ne sont publiés qu'avec l'accord écrit de chaque club.
+Chaque objet est reconstruit champ par champ (`src/sanitize.mjs`) et une vérification bloque la publication si un champ interdit apparaît.
 
 ## Sûreté
 Si une page est en panne ou renvoie trop peu de données, la version précédente est conservée.
+
+## Pages du site
+https://bilchki.github.io/futsal-scores/ : présentation de l'app, support, [confidentialité](https://bilchki.github.io/futsal-scores/confidentialite.html) et [suppression du compte](https://bilchki.github.io/futsal-scores/suppression-compte.html) (fichiers de `site/`).
 
 ## Données publiées
 https://bilchki.github.io/futsal-scores/donnees.json
