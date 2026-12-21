@@ -43,7 +43,7 @@ const tolerance = (n) => Math.max(3, Math.ceil(n * 0.1));
  * Remplace le calendrier de la série s par celui du site. nat.keys / nat.mats / nat.teams sont mis à jour.
  * Renvoie un petit compte rendu, ou { skipped: raison } si la série est gardée telle quelle.
  */
-export function useSiteCalendar(nat, s, code, matches, { refPrefix = 'RBFA', now = nat.updatedAt } = {}) {
+export function useSiteCalendar(nat, s, code, matches, { refPrefix = 'RBFA', now = nat.updatedAt, cup = false } = {}) {
   const today = String(now ?? '').slice(0, 10);
   const list = (Array.isArray(matches) ? matches : []).filter((m) => m?.homeTeam && m?.awayTeam && m.startTime);
   if (!list.length) return { skipped: 'aucun match sur le site' };
@@ -51,9 +51,16 @@ export function useSiteCalendar(nat, s, code, matches, { refPrefix = 'RBFA', now
   const mats = nat.mats ?? new Map();
 
   // Équipes de la série (fichiers) : par matricule, puis par nom.
+  // Coupe : les équipes de toutes les séries (même identifiant qu'en championnat : fiche d'équipe, joueurs).
   const ids = new Set();
-  for (const g of s.games ?? []) { ids.add(g.home); ids.add(g.away); }
-  for (const r of s.ranking ?? []) ids.add(r.teamId);
+  // (seniors messieurs seulement : pas les U21, les jeunes ni les dames du même club)
+  const seniors = (x) => ['1', '2A', '2B'].includes(nat.keys?.get(x.games?.[0]?.id)?.code);
+  for (const x of cup ? nat.series.filter(seniors) : [s]) {
+    for (const g of x.games ?? []) { ids.add(g.home); ids.add(g.away); }
+    for (const r of x.ranking ?? []) ids.add(r.teamId);
+  }
+  ids.delete(null);
+  ids.delete(undefined);
   const byMat = new Map();
   for (const id of ids) {
     const m = mats.get(id);
@@ -66,7 +73,8 @@ export function useSiteCalendar(nat, s, code, matches, { refPrefix = 'RBFA', now
     const n = norm(t.name);
     const c = byMat.get(matricule(t)) ?? [];
     if (c.length === 1) return c[0];
-    const named = (c.length ? c : [...ids]).find((id) => norm(nat.teams?.[id]?.name) === n);
+    // En coupe, le site écrit souvent le nom du club sans la lettre de l'équipe (« Futsal Team Gantoise » pour « … A »).
+    const named = (c.length ? c : [...ids]).find((id) => norm(nat.teams?.[id]?.name) === n) ?? (cup && c.length ? c.find((id) => norm(nat.teams?.[id]?.name) === `${n}a`) : undefined);
     if (named != null) return named;
     // Équipe inconnue des fichiers : nouvel identifiant, stable (nom du site).
     const id = hash(1000000000, `${code}|site|${n}`);
@@ -110,6 +118,11 @@ export function useSiteCalendar(nat, s, code, matches, { refPrefix = 'RBFA', now
     ng.rid = String(m.id);
     ng.hs = status === 'joue' || status === 'forfait' ? hs : null;
     ng.as = status === 'joue' || status === 'forfait' ? as : null;
+    // Coupe : tirs au but après un nul.
+    const ph = o.homeTeamPenaltiesScored ?? null;
+    const pa = o.awayTeamPenaltiesScored ?? null;
+    if (cup && ng.hs != null && ph != null && pa != null && (ph || pa)) ng.pens = [ph, pa];
+    else delete ng.pens;
     ng.forfeit = m.state === 'forfeitByBothTeams' ? 'both' : ONE_SIDE.has(m.state) && hs != null && as != null ? (hs < as ? 'home' : 'away') : null;
     if (status === 'joue' && (hs == null || as == null)) {
       // « Terminé » sans score encodé : encore à venir pour l'app.
@@ -131,7 +144,8 @@ export function useSiteCalendar(nat, s, code, matches, { refPrefix = 'RBFA', now
     out.push(ng);
   }
   const dropped = games.filter((g) => !used.has(g));
-  if (dropped.length > tolerance(games.length) || added > tolerance(games.length)) {
+  // Coupe : pas de fichiers à recouper, tous les matchs viennent du site.
+  if (!cup && (dropped.length > tolerance(games.length) || added > tolerance(games.length))) {
     return { skipped: `${dropped.length} match(s) des fichiers et ${added} du site sans correspondance` };
   }
   // Tout est cohérent : on applique.

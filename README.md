@@ -2,7 +2,7 @@
 
 Robot qui relève les scores, calendriers et classements **publics** du futsal belge et les publie dans un fichier JSON pour l'application mobile **Futsal BE** :
 - **futsal francophone** (5 provinces + Interprovinciale) sur [lffs.eu](https://www.lffs.eu/) ;
-- **divisions nationales** (D1, D2, dames, jeunes) sur le site et les fichiers publics de la RBFA, avec les buteurs, les cartons et la composition des matchs des séries seniors ;
+- **divisions nationales** (D1, D2, dames, jeunes) sur le site et les fichiers publics de la RBFA, avec les buteurs, les cartons et la composition des matchs des séries seniors, et la Coupe de Belgique seniors (site de la RBFA) ;
 - **Flandre** (Interprovinciale flamande, U17 et U15) sur les pages publiques de Voetbal Vlaanderen.
 
 Il reçoit un signal toutes les 15 minutes (GitHub et une horloge Supabase), mais ne lit les sites que si c'est utile (un match sans score, des données trop anciennes) : voir `src/gate.mjs`. Le site n'est republié qu'à ce moment-là.

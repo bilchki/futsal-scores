@@ -57,3 +57,24 @@ test('site sans réponse : matchs déjà publiés', () => {
   assert.deepEqual([s.games[0].hs, s.games[0].as], [4, 8]);
   assert.equal(nat.keys.get(1).code, '2A');
 });
+
+test('coupe : matchs pris du site, équipes reconnues dans les séries seniors, petit club ajouté, tirs au but', () => {
+  const d2 = { short: 'D2A', games: [fileGame(1, 'S', 'F', '2026-12-18')], ranking: [] };
+  const nat = { updatedAt: '2026-12-19T20:00:00Z', teams: { F: { name: 'Forest' }, S: { name: 'Sint-Niklaas A' } }, keys: new Map([[1, { code: '2A' }]]), mats: new Map([['F', '27768'], ['S', '20169']]) };
+  const cup = { short: 'Coupe', kind: 'coupe', games: [], ranking: [] };
+  nat.series = [d2, cup];
+  const small = { id: 'W', name: 'FT WINTERSLAG', logo: logo('5507') };
+  const r = useSiteCalendar(nat, cup, 'CUP', [
+    { id: 20, state: 'finished', startTime: '2026-12-11T21:00:00', homeTeam: small, awayTeam: team('Forest', '27768'), outcome: { homeTeamGoals: 0, awayTeamGoals: 13 } },
+    { id: 21, state: 'finished', startTime: '2026-12-12T20:00:00', homeTeam: { id: 'S', name: 'SINT-NIKLAAS', logo: logo('20169') }, awayTeam: team('Forest', '27768'), outcome: { homeTeamGoals: 3, awayTeamGoals: 3, homeTeamPenaltiesScored: 4, awayTeamPenaltiesScored: 2 } },
+  ], { cup: true });
+  assert.equal(r.added, 2);
+  const [a, b] = cup.games;
+  assert.equal(a.away, 'F');
+  assert.notEqual(a.home, 'F');
+  assert.equal(nat.teams[a.home].name, 'FT WINTERSLAG');
+  assert.deepEqual([a.hs, a.as, a.pens, a.rid, a.ref], [0, 13, undefined, '20', 'RBFA Coupe']);
+  assert.equal(b.home, 'S'); // « Sint-Niklaas » sur le site = « Sint-Niklaas A » en championnat
+  assert.deepEqual([b.hs, b.as, b.pens], [3, 3, [4, 2]]);
+  assert.equal(nat.keys.get(a.id).code, 'CUP');
+});

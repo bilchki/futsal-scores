@@ -64,7 +64,29 @@ export const BFL_SERIES = {
     '2U17A': 'CHP_132234', '2U17B': 'CHP_132235', '2U17C': 'CHP_132236', '2U17D': 'CHP_132237', '2U17E': 'CHP_132238', '2U17F': 'CHP_131513', '2U17G': 'CHP_136690',
     '2U15A': 'CHP_132239', '2U15B': 'CHP_132240', '2U15C': 'CHP_132241', '2U15D': 'CHP_132242', '2U15E': 'CHP_132243', '2U15F': 'CHP_132244', '2U15G': 'CHP_131514',
   },
+  /**
+   * Coupes nationales : absentes des fichiers de la nuit, lues seulement sur le site (calendrier + fiches de match).
+   * Coupe de Belgique messieurs seniors seulement (décision de Bilal, 21/12/2026 : pas les dames).
+   * Identifiant relevé le 21/12/2026 sur la page d'équipe du Sporting Anderlecht Futsal.
+   */
+  cups: {
+    CUP: { seriesId: 'CUP_3725', id: 99010, name: 'Coupe de Belgique', short: 'Coupe', competitionId: 991, competition: 'Coupe de Belgique (RBFA)' },
+  },
 };
+
+/** Code d'une série nationale (« 1 », « 2A », « CUP »…) : celui de la coupe, sinon celui de son premier match. */
+export const seriesCode = (nat, s) => s?.code ?? nat?.keys?.get(s?.games?.[0]?.id)?.code;
+
+/** Série de coupe vide (remplie par le calendrier du site). Son code n'est pas publié. */
+export function cupSeries(code, def) {
+  const s = {
+    id: def.id, ref: def.short, short: def.short, name: def.name, division: def.name,
+    competitionId: def.competitionId, competition: def.competition, kind: 'coupe',
+    rankingUpdatedAt: null, calendarUpdatedAt: null, ranking: [], games: [],
+  };
+  Object.defineProperty(s, 'code', { value: code, enumerable: false });
+  return s;
+}
 
 /** Salle d'une fiche de match (province vl) : code stable VL-… et { name, city }, ou null. */
 export function venueOf(location) {
@@ -96,9 +118,9 @@ export const MAX_RECHECKS = 30;
 export const CATCHUP_THRESHOLD = 20;
 
 /** Séries dont on garde les cartons : seniors seulement (codes des fichiers RBFA). */
-export const CARD_SERIES = new Set(['1', '2A', '2B', 'D1A']);
+export const CARD_SERIES = new Set(['1', '2A', '2B', 'D1A', 'CUP']);
 /** Même chose, d'après le nom de la série publiée (pour les données déjà publiées, sans code). */
-const isCardSerie = (s) => /^division (1|2a|2b|1 dames)$/i.test(String(s?.name ?? '').trim());
+const isCardSerie = (s) => /^(division (1|2a|2b|1 dames)|coupe de belgique)$/i.test(String(s?.name ?? '').trim());
 
 /** Matchs nationaux joués (hors forfait) dont on n'a pas encore la fiche (buts, et cartons pour les seniors). */
 export function missingGoals(nat, { goalsOnly = false } = {}) {
@@ -352,7 +374,7 @@ export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, m
   for (const s of nat.series) {
     const games = s.games;
     const keyOf = (g) => nat.keys?.get(g.id);
-    const code = keyOf(games[0] ?? {})?.code;
+    const code = seriesCode(nat, s);
     if (!code || !codeOf[code]) continue;
     const byKey = new Map();
     const byPair = new Map();
@@ -528,7 +550,7 @@ export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, m
 
   // Cartons (seniors) : seulement si toutes les fiches des matchs joués de la série ont leurs cartons.
   for (const s of nat.series) {
-    const code = nat.keys?.get(s.games[0]?.id)?.code;
+    const code = seriesCode(nat, s);
     if (!CARD_SERIES.has(code)) continue;
     const today = String(now ?? '').slice(0, 10);
     const played = s.games.filter((g) => g.hs != null && g.status !== 'forfait');
@@ -628,7 +650,7 @@ export function seasonWindows(season, now) {
 }
 
 /** Lit le site et complète nat. Ne lève jamais d'erreur : tout problème est écrit dans le journal. */
-export async function addLive(nat, prevNat, season, now, { recentOnly = false, fetchImpl = fetch, ids = BFL_SERIES.ids, label = 'direct RBFA', venues = false, maxCatchup = MAX_DETAILS_CATCHUP } = {}) {
+export async function addLive(nat, prevNat, season, now, { recentOnly = false, fetchImpl = fetch, ids = BFL_SERIES.ids, cups = ids === BFL_SERIES.ids ? BFL_SERIES.cups : {}, label = 'direct RBFA', venues = false, maxCatchup = MAX_DETAILS_CATCHUP } = {}) {
   if (season !== BFL_SERIES.season) {
     console.log(`${label} : identifiants des séries pour ${BFL_SERIES.season}, saison actuelle ${season} → à relever (src/bfl.mjs)`);
   }
@@ -645,7 +667,13 @@ export async function addLive(nat, prevNat, season, now, { recentOnly = false, f
   const live = {};
   const liveRankings = {};
   let failed = 0;
-  for (const [code, seriesId] of Object.entries(ids)) {
+  // Coupes : une série vide, remplie par le calendrier du site.
+  for (const [code, def] of Object.entries(cups ?? {})) {
+    if (!nat.series.some((x) => x.id === def.id)) nat.series.push(cupSeries(code, def));
+  }
+  const cupCodes = new Set(Object.keys(cups ?? {}));
+  const all = { ...ids, ...Object.fromEntries(Object.entries(cups ?? {}).map(([c, d]) => [c, d.seriesId])) };
+  for (const [code, seriesId] of Object.entries(all)) {
     const list = [];
     let broken = false;
     for (const [startDate, endDate] of windows) {
@@ -672,7 +700,8 @@ export async function addLive(nat, prevNat, season, now, { recentOnly = false, f
       live[code] = null;
     }
     // Classement : lu même si le calendrier n'a pas répondu ; deux essais (le site renvoie parfois une erreur 500).
-    for (let attempt = 1; attempt <= 2 && liveRankings[code] === undefined; attempt++) {
+    // Pas de classement pour une coupe.
+    for (let attempt = 1; attempt <= 2 && liveRankings[code] === undefined && !cupCodes.has(code); attempt++) {
       try {
         await pause(attempt * 1000);
         const rk = await query(BFL_QUERIES.rankings, { seriesId, language: 'fr' }, fetchImpl);
@@ -692,10 +721,10 @@ export async function addLive(nat, prevNat, season, now, { recentOnly = false, f
   const cal = { site: [], previous: [], files: [] };
   const prevSeries = new Map((prevNat?.series ?? []).map((x) => [x.id, x]));
   for (const s of nat.series) {
-    const code = nat.keys?.get(s.games?.[0]?.id)?.code;
+    const code = seriesCode(nat, s);
     if (!code || !(code in live)) continue;
     if (Array.isArray(live[code]) && live[code].length) {
-      const r = useSiteCalendar(nat, s, code, live[code], { refPrefix: nat.id === 'vl' ? 'VV' : 'RBFA' });
+      const r = useSiteCalendar(nat, s, code, live[code], { refPrefix: nat.id === 'vl' ? 'VV' : 'RBFA', cup: cupCodes.has(code) });
       if (r.skipped) {
         cal.files.push(code);
         console.log(`${label} ${code} : calendrier du site non utilisé (${r.skipped}), fichiers gardés`);
@@ -707,13 +736,15 @@ export async function addLive(nat, prevNat, season, now, { recentOnly = false, f
       cal.previous.push(code);
     } else cal.files.push(code);
   }
+  // Coupe sans aucun match (site muet et rien de publié avant) : pas de série vide dans l'app.
+  nat.series = nat.series.filter((x) => !(x.kind === 'coupe' && cupCodes.has(seriesCode(nat, x)) && !x.games.length));
   console.log(`${label} : calendrier du site pour ${cal.site.length} série(s)${cal.previous.length ? `, déjà publié pour ${cal.previous.join(', ')}` : ''}${cal.files.length ? `, fichiers pour ${cal.files.join(', ')}` : ''}`);
   try {
     const r = await applyLive(nat, live, prevNat, { fetchGoals, now, season, maxDetails: catchup ? maxCatchup : MAX_DETAILS, venues });
     // Classements du site (à jour) à la place de ceux des fichiers.
     const done = [];
     for (const s of nat.series) {
-      const code = nat.keys?.get(s.games?.[0]?.id)?.code;
+      const code = seriesCode(nat, s);
       if (!code || !liveRankings[code]) continue;
       if (useLiveRanking(s, liveRankings[code], nat.mats, (id) => nat.teams?.[id]?.name)) {
         s.rankingUpdatedAt = now;
@@ -724,8 +755,9 @@ export async function addLive(nat, prevNat, season, now, { recentOnly = false, f
     const prevById = new Map((prevNat?.series ?? []).map((x) => [x.id, x]));
     const kept = [];
     for (const s of nat.series) {
-      const code = nat.keys?.get(s.games?.[0]?.id)?.code;
+      const code = seriesCode(nat, s);
       if (code && done.includes(code)) continue;
+      if (s.kind === 'coupe') continue;
       // Le site a répondu mais ses équipes ne correspondent pas (ou pas de classement) : seule source = fichiers.
       if (code && liveRankings[code] !== undefined) continue;
       const p = prevById.get(s.id);
