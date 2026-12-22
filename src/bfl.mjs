@@ -1,10 +1,12 @@
 import { createHash } from 'node:crypto';
 import { usePreviousCalendar, useSiteCalendar } from './sitecal.mjs';
+import { minutesSinceKickoff } from './gate.mjs';
 /**
  * Futsal national en direct : site officiel « Belgian Futsal League » de la RBFA (futsalsite-prod.rbfa.be).
  * Les fichiers CSV de la RBFA (src/rbfa.mjs) ne sont régénérés qu'une fois par nuit ; ce site est à jour
  * dès que le score est encodé. On s'en sert pour :
- *   - les scores des matchs terminés que les fichiers n'ont pas encore ;
+ *   - les scores que les fichiers n'ont pas encore (même pas encore marqués « terminé » : provisoires, g.prov = 1,
+ *     relus et corrigés aux passages suivants jusqu'à l'arrivée des fichiers) ;
  *   - les buts de chaque match (minute, buteur : initiale du prénom + nom, rien d'autre) ;
  *   - les meilleurs buteurs de chaque série, calculés à partir de ces buts ;
  *   - les cartons des joueurs (séries seniors seulement : D1, D2A, D2B, D1 Dames), lus sur la même fiche :
@@ -260,6 +262,24 @@ const finishedScore = (m) => {
   return [o.homeTeamGoals, o.awayTeamGoals];
 };
 
+/** États du site où un score affiché ne veut rien dire (match pas joué). */
+const NOT_PLAYED = /^(planned|scheduled|postponed|cancel+ed|not_?started)$/i;
+
+/**
+ * Score affiché par le site alors que le match n'est pas encore marqué « terminé » (feuille pas clôturée) :
+ * repris seulement au moins 1 h après le coup d'envoi (un match de futsal dure environ 1 h, donc pas un
+ * score de mi-temps), sans mention (forfait, arrêté…) et si le site montre le score. Sinon null.
+ */
+export const shownScore = (m, g, now) => {
+  const o = m?.outcome;
+  if (!o || o.subscript || m.showScore === false) return null;
+  if (NOT_PLAYED.test(m.state ?? '') || NOT_PLAYED.test(o.status ?? '')) return null;
+  if (!Number.isInteger(o.homeTeamGoals) || !Number.isInteger(o.awayTeamGoals)) return null;
+  const since = now && g ? minutesSinceKickoff(g, new Date(now)) : null;
+  if (since == null || since < 60) return null;
+  return [o.homeTeamGoals, o.awayTeamGoals];
+};
+
 const dayDiff = (a, b) => Math.abs(Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / 86400000;
 
 /**
@@ -406,12 +426,17 @@ export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, m
       rid.set(g.id, m.id);
       // Numéro du match sur le site, publié : les passages suivants lisent sa fiche sans relire tout le calendrier.
       g.rid = String(m.id);
-      const sc = finishedScore(m);
+      // Score fini, ou score affiché par le site mais pas encore marqué « terminé » (provisoire) :
+      // repris dans les deux cas ; le provisoire est relu aux passages suivants et corrigé s'il change.
+      const sc = finishedScore(m) ?? shownScore(m, g, now);
       if (sc && g.hs == null && g.status !== 'forfait') {
         g.hs = sc[0];
         g.as = sc[1];
         g.status = 'joue';
         g.forfeit = null;
+        if (!finishedScore(m)) g.prov = 1;
+        const p = prevGames.get(g.id);
+        if (p?.hs != null && (p.hs !== g.hs || p.as !== g.as)) report.changed = (report.changed ?? 0) + 1;
         fromLive.push(g);
         report.scores++;
       }
@@ -426,6 +451,7 @@ export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, m
         g.hs = p.hs;
         g.as = p.as;
         g.status = 'joue';
+        if (p.prov) g.prov = 1;
         fromLive.push(g);
         report.kept++;
       }
@@ -766,7 +792,7 @@ export async function addLive(nat, prevNat, season, now, { recentOnly = false, f
     if (kept.length) console.log(`${label} : site sans classement, classement déjà publié gardé pour ${kept.join(', ')}`);
     console.log(`${label} : classements du site pour ${done.join(', ') || 'aucune série'}`);
     console.log(
-      `${label} : ${r.scores} score(s) en avance sur les fichiers, ${r.kept} gardé(s) du passage précédent, ` +
+      `${label} : ${r.scores} score(s) en avance sur les fichiers${r.changed ? ` (dont ${r.changed} corrigé(s))` : ""}, ${r.kept} gardé(s) du passage précédent, ` +
         `${r.unmatched} match(s) non reconnu(s) ; fiches lues ${r.goalsRead}, gardées ${r.goalsKept}, en attente ${r.waiting}` +
         ` ; gardien : ${r.rechecked} feuille(s) relue(s), ${r.fixed} corrigée(s)` +
         `${r.error ? ` (arrêt : ${r.error})` : ''} ; buteurs : ${r.scorers.join(', ') || 'aucune série complète'}` +

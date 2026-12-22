@@ -2,6 +2,7 @@
  * Faut-il relancer le relevé maintenant ? (passages automatiques seulement)
  * But : des scores à jour vite, sans visiter lffs.eu pour rien.
  *  - un match a commencé il y a 1 h à 5 h (un match de futsal dure environ 1 h) et n'a pas encore de score
+ *    (ou seulement un score provisoire de la RBFA, g.prov)
  *    → relevé si les données ont plus de 12 min entre 20 h et minuit (passage toutes les 15 min), 25 min sinon ;
  *  - un match d'il y a 5 à 36 h n'a toujours pas de score (la LFFS l'encode souvent le lendemain),
  *    entre 8 h et 23 h → relevé si les données ont plus de 2 h ;
@@ -30,7 +31,9 @@ export function minutesSinceKickoff(g, now) {
   return days * 1440 + b.minutes - (h * 60 + m);
 }
 
-export const waiting = (g) => (g.status === 'prevu' || g.status === 'a-confirmer') && g.hs == null && g.as == null;
+// Score provisoire (site RBFA, match pas encore marqué « terminé ») : traité comme un score attendu,
+// pour être relu aux passages suivants et corrigé s'il change.
+export const waiting = (g) => g.prov === 1 || ((g.status === 'prevu' || g.status === 'a-confirmer') && g.hs == null && g.as == null);
 
 export function decide(data, now = new Date()) {
   const age = data?.updatedAt ? Math.floor((now.getTime() - Date.parse(data.updatedAt)) / 60000) : Infinity;

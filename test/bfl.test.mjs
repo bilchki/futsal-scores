@@ -260,3 +260,47 @@ test('match à venir avec un score (arrêté puis reprogrammé) : remis à jouer
   assert.deepEqual([a.status, a.hs, a.as, a.goals, a.cards, a.lineup, a.gk], ['prevu', null, null, undefined, undefined, undefined, undefined]);
   assert.equal(b.status, 'joue');
 });
+
+test('score affiché mais pas encore « terminé » : repris (provisoire), corrigé au passage suivant', async () => {
+  const fetchGoals = async () => [];
+  const notFinished = (h, a, o = {}) => live({ state: 'live', outcome: { status: 'live', homeTeamGoals: h, awayTeamGoals: a, subscript: null }, ...o });
+  // Plus d'1 h après le coup d'envoi (16/12 22:00, maintenant 18/12 00:00 à Bruxelles) : repris, marqué provisoire.
+  const n = nat([row()]);
+  const r = await applyLive(n, { '2A': [notFinished(4, 2)] }, null, { now: NOW, fetchGoals });
+  assert.equal(r.scores, 1);
+  assert.deepEqual([game(n).status, game(n).hs, game(n).as, game(n).prov], ['joue', 4, 2, 1]);
+  // Passage suivant : le site a changé le score → corrigé, toujours provisoire.
+  const n2 = nat([row()]);
+  const r2 = await applyLive(n2, { '2A': [notFinished(4, 3)] }, n, { now: NOW, fetchGoals });
+  assert.deepEqual([game(n2).hs, game(n2).as, game(n2).prov], [4, 3, 1]);
+  assert.equal(r2.changed, 1);
+  // Site muet : on garde le provisoire.
+  const n3 = nat([row()]);
+  await applyLive(n3, { '2A': null }, n2, { now: NOW, fetchGoals });
+  assert.deepEqual([game(n3).hs, game(n3).as, game(n3).prov], [4, 3, 1]);
+  // Marqué terminé : plus provisoire.
+  const n4 = nat([row()]);
+  await applyLive(n4, { '2A': [live({ outcome: { status: 'finished', homeTeamGoals: 4, awayTeamGoals: 3, subscript: null } })] }, n3, { now: NOW, fetchGoals });
+  assert.deepEqual([game(n4).hs, game(n4).as, game(n4).prov], [4, 3, undefined]);
+  // Les fichiers arrivent : ils font foi.
+  const n5 = nat([row({ RH: '5', RA: '3' })]);
+  await applyLive(n5, { '2A': [notFinished(4, 3)] }, n3, { now: NOW, fetchGoals });
+  assert.deepEqual([game(n5).hs, game(n5).as, game(n5).prov], [5, 3, undefined]);
+});
+
+test('score affiché trop tôt, match prévu ou mention : rien', async () => {
+  const fetchGoals = async () => [];
+  const early = '2026-12-16T21:30:00.000Z'; // 22:30 à Bruxelles : 30 min après le coup d'envoi
+  let n = nat([row()]);
+  await applyLive(n, { '2A': [live({ state: 'live', outcome: { status: 'live', homeTeamGoals: 2, awayTeamGoals: 1, subscript: null } })] }, null, { now: early, fetchGoals });
+  assert.equal(game(n).hs, null);
+  for (const m of [
+    live({ state: 'planned', outcome: { status: 'planned', homeTeamGoals: 0, awayTeamGoals: 0, subscript: null } }),
+    live({ state: 'live', outcome: { status: 'live', homeTeamGoals: 3, awayTeamGoals: 0, subscript: 'Arrêté' } }),
+    live({ state: 'live', showScore: false, outcome: { status: 'live', homeTeamGoals: 3, awayTeamGoals: 0, subscript: null } }),
+  ]) {
+    n = nat([row()]);
+    await applyLive(n, { '2A': [m] }, null, { now: NOW, fetchGoals });
+    assert.equal(game(n).hs, null);
+  }
+});

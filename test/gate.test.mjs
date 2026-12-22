@@ -107,3 +107,14 @@ test('rattrapage des cartons seuls (fiches déjà lues pour les buts) : à chaqu
   for (const g of games) g.cards = [];
   assert.equal(decide(d, new Date('2026-12-18T00:37:00Z')).catchup, false);
 });
+
+test('score provisoire (RBFA) : relu comme un score attendu', async () => {
+  const { decide } = await import('../src/gate.mjs');
+  const now = new Date('2026-12-21T21:40:00Z'); // 22:40 à Bruxelles
+  const g = { date: '2026-12-21', time: '20:15', status: 'joue', hs: 3, as: 2, prov: 1 };
+  const data = { updatedAt: '2026-12-21T21:20:00Z', provinces: [{ id: 'nat', series: [{ games: [g] }] }, { id: 'vl', series: [] }] };
+  assert.equal(decide(data, now).recent, 1);
+  assert.equal(decide(data, now).go, true);
+  delete g.prov;
+  assert.equal(decide(data, now).recent, 0);
+});
