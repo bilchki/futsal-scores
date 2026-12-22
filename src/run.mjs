@@ -21,6 +21,7 @@ import { applyLogos, readLogos } from './logos.mjs';
 import { pendingByProvince } from './gate.mjs';
 import { hidePlayers, parseHidden } from './hide.mjs';
 import { linkTeams } from './link.mjs';
+import { keepMatchIds } from './moved.mjs';
 
 const OUT = process.env.OUT ?? 'public/donnees.json';
 
@@ -124,6 +125,7 @@ async function addFlanders(d, prev) {
   try {
     vl = await fetchFlanders(d.updatedAt);
     console.log(`vl: ${vl.series.length} séries, ${vl.series.reduce((n, s) => n + s.games.length, 0)} matchs (Voetbal Vlaanderen)`);
+    console.log(`vl: ${keepMatchIds(vl, prevVl)} match(s) déplacé(s) gardent leur numéro`);
     vl.venues = { ...(prevVl?.venues ?? {}) };
     await addLive(vl, prevVl, d.season, d.updatedAt, { recentOnly: scoresOnly, ids: BFL_SERIES.vl, label: 'direct Flandre', venues: true, maxCatchup: MAX_DETAILS_CATCHUP_VL });
     console.log(`vl: ${spreadHomeVenues(vl, prevVl)} match(s) avec la salle habituelle de l'équipe qui reçoit`);
@@ -153,6 +155,7 @@ async function addNational(d, prev) {
     console.log(`nat: ${nat.series.length} séries, ${nat.series.reduce((n, s) => n + s.games.length, 0)} matchs (RBFA)`);
     // Meilleurs buteurs de la D1 (Futsal Belgium) : un échec garde le classement précédent.
     const prevNat = (prev?.provinces ?? []).find((p) => p.id === 'nat');
+    console.log(`nat: ${keepMatchIds(nat, prevNat)} match(s) déplacé(s) gardent leur numéro`);
     // Scores en direct, buts de chaque match et meilleurs buteurs (site Belgian Futsal League de la RBFA).
     // Avant Futsal Belgium : la D1 n'y est lue que si le direct n'a pas encore tous les buts.
     await addLive(nat, prevNat, d.season, d.updatedAt, { recentOnly: scoresOnly });

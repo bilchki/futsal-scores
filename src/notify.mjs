@@ -17,12 +17,14 @@ const WORDS = {
     days: ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'], h: 'h', at: 'à', tbc: 'date à confirmer', tbd: 'À déterminer',
     forfeit: 'Forfait', result: 'Résultat', postponed: 'Match remis', newDate: 'nouvelle date à confirmer',
     timeChange: "Changement d'horaire", now: 'maintenant', before: 'avant', venueChange: 'Changement de salle', today: "Match aujourd'hui",
+    rescheduled: 'Nouvelle date',
     recap: (n) => `${n} nouvelles pour vos équipes`,
   },
   nl: {
     days: ['zo.', 'ma.', 'di.', 'wo.', 'do.', 'vr.', 'za.'], h: 'u', at: 'om', tbc: 'datum nog te bevestigen', tbd: 'Nog te bepalen',
     forfeit: 'Forfait', result: 'Uitslag', postponed: 'Wedstrijd uitgesteld', newDate: 'nieuwe datum nog te bevestigen',
     timeChange: 'Uur gewijzigd', now: 'nu', before: 'eerst', venueChange: 'Andere zaal', today: 'Wedstrijd vandaag',
+    rescheduled: 'Nieuwe datum',
     recap: (n) => `${n} nieuwtjes voor je ploegen`,
   },
 };
@@ -116,7 +118,10 @@ export function detectEvents(prev, next, now = new Date()) {
         continue;
       }
       const upcoming = g.status === 'prevu' && g.date && g.date >= today;
-      if (upcoming && o.date && (o.date !== g.date || (o.time && g.time && o.time !== g.time))) {
+      if (upcoming && o.status === 'remis') {
+        // Match remis qui reçoit sa nouvelle date.
+        push('horaire', g, (w) => ({ title: w.rescheduled, body: `${vs(g, w)} : ${when(g, w)}.` }));
+      } else if (upcoming && o.date && (o.date !== g.date || (o.time && g.time && o.time !== g.time))) {
         push('horaire', g, (w) => ({ title: w.timeChange, body: `${vs(g, w)} : ${w.now} ${when(g, w)} (${w.before} : ${when(o, w)}).` }));
       }
       if (upcoming && o.venue?.short && g.venue?.short && o.venue.short !== g.venue.short) {
