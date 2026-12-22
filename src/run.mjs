@@ -20,6 +20,7 @@ import { addLive, BFL_SERIES, dropFutureScores, MAX_DETAILS_CATCHUP_VL, spreadHo
 import { applyLogos, readLogos } from './logos.mjs';
 import { pendingByProvince } from './gate.mjs';
 import { hidePlayers, parseHidden } from './hide.mjs';
+import { linkTeams } from './link.mjs';
 
 const OUT = process.env.OUT ?? 'public/donnees.json';
 
@@ -71,6 +72,9 @@ const captured = await scrapeAll({ full, only, limit, plan });
 const { data, report } = merge(previous, captured, new Date().toISOString(), { complete: !scoresOnly });
 await addNational(data, previous);
 await addFlanders(data, previous);
+// Une même équipe avec deux numéros (coupe et championnat, 1re et 2e phase) : un seul numéro partout.
+const linked = linkTeams(data, previous);
+if (Object.keys(linked).length) console.log(`Équipes reliées (une équipe, deux numéros) : ${Object.entries(linked).map(([p, n]) => `${p} ${n}`).join(', ')}`);
 hide(data);
 const future = dropFutureScores(data);
 if (future) console.log(`Scores impossibles retirés (match à venir déjà « joué », score négatif) : ${future}`);

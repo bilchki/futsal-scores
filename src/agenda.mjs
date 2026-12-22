@@ -118,5 +118,11 @@ export function buildCalendars(data) {
     ];
     files.set(`${id}.ics`, lines.map(fold).join('\r\n') + '\r\n');
   }
+  // Ancien numéro d'une équipe (src/link.mjs) : le même agenda, pour ceux qui s'y étaient abonnés.
+  for (const p of data.provinces ?? []) {
+    for (const [alias, keep] of Object.entries(p.aliases ?? {})) {
+      if (files.has(`${keep}.ics`) && !files.has(`${alias}.ics`)) files.set(`${alias}.ics`, files.get(`${keep}.ics`));
+    }
+  }
   return files;
 }

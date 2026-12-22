@@ -3,6 +3,7 @@
  * Les messages ne contiennent que des informations publiques (équipes, score, date, salle).
  */
 import { expandProvince } from './compact.mjs';
+import { aliasIndex } from './link.mjs';
 
 export const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
 export const MAX_PER_DEVICE = 4; // au-delà : une seule notification récapitulative
@@ -93,10 +94,13 @@ export function detectEvents(prev, next, now = new Date()) {
   const prevAt = prev.updatedAt ? Date.parse(prev.updatedAt) : null;
   const nowMs = now.getTime();
   const events = [];
+  const also = aliasIndex(next);
   // text(w) → { title, body } dans une langue ; title / body (français) restent à la racine de l'événement.
   const push = (kind, g, text) => {
     const tr = Object.fromEntries(LANGS.map((l) => [l, text(WORDS[l])]));
-    events.push({ kind, gameId: g.id, teams: [g.home?.id, g.away?.id].filter((x) => x != null), ...tr.fr, tr });
+    // Avec les anciens numéros de ces équipes (src/link.mjs) : celui qui en suit un est prévenu aussi.
+    const ids = [g.home?.id, g.away?.id].filter((x) => x != null);
+    events.push({ kind, gameId: g.id, teams: [...ids, ...ids.flatMap((id) => also.get(Number(id)) ?? [])], ...tr.fr, tr });
   };
   const vs = (g, w) => `${nameIn(g.home, w)} – ${nameIn(g.away, w)}`;
 
