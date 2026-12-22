@@ -2,11 +2,26 @@
  * Positions des salles (pour la carte de l'app).
  * Le cache data/salles-geo.json est rempli une fois par scripts/geocode.mjs (OpenStreetMap / Nominatim),
  * puis recopié dans donnees.json à chaque passage : aucune requête de géocodage pendant le relevé.
+ * Deux villes portent parfois le même code de salle (FLOR, JEME) : leur clé est alors « CODE@ville ».
  *   geo: [latitude, longitude, précision] — précision : 'a' adresse, 's' salle trouvée par son nom, 'c' centre de la commune.
  */
 import fs from 'node:fs';
 
 export const GEO_FILE = new URL('../data/salles-geo.json', import.meta.url);
+
+const slug = (s) => (s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+
+/** Codes de salle portés par deux villes différentes selon la province (FLOR : Florenville et Florennes). */
+export function sharedCodes(data) {
+  const cities = new Map();
+  for (const p of data?.provinces ?? []) {
+    for (const [code, v] of Object.entries(p.venues ?? {})) if (v?.city) cities.set(code, (cities.get(code) ?? new Set()).add(slug(v.city)));
+  }
+  return new Set([...cities].filter(([, c]) => c.size > 1).map(([code]) => code));
+}
+
+/** Clé du cache : le code de la salle, suivi de sa ville quand deux villes portent le même code (« FLOR@florennes »). */
+export const geoKey = (code, city, shared) => (shared.has(code) ? `${code}@${slug(city)}` : code);
 
 export function loadGeo(file = GEO_FILE) {
   try {
@@ -19,12 +34,16 @@ export function loadGeo(file = GEO_FILE) {
 /** Ajoute geo aux salles connues du cache (ne modifie que les salles, renvoie le nombre de salles placées). */
 export function applyGeo(data, geo) {
   let placed = 0;
+  const shared = sharedCodes(data);
   for (const p of data?.provinces ?? []) {
     for (const [code, v] of Object.entries(p.venues ?? {})) {
-      const g = geo[code];
+      const g = geo[geoKey(code, v.city, shared)];
       if (g && Number.isFinite(g.lat) && Number.isFinite(g.lng)) {
         v.geo = [Math.round(g.lat * 1e5) / 1e5, Math.round(g.lng * 1e5) / 1e5, g.precision];
         placed++;
+      } else if (shared.has(code)) {
+        // Code partagé par deux villes et pas encore placé pour celle-ci : surtout pas la position de l'autre ville.
+        delete v.geo;
       }
     }
   }

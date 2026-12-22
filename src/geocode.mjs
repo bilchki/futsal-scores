@@ -7,10 +7,10 @@
  * Les données sont © les contributeurs d'OpenStreetMap (licence ODbL) : l'app l'affiche sur la carte.
  */
 import fs from 'node:fs';
-import { GEO_FILE, loadGeo } from './geo.mjs';
+import { GEO_FILE, geoKey, loadGeo, sharedCodes } from './geo.mjs';
 
 const SRC = process.argv[2] ?? 'https://bilchki.github.io/futsal-scores/donnees.json';
-const UA = 'futsal-scores-geocoder/1.0 (+https://github.com/bilchki/futsal-scores)';
+const UA = process.env.GEOCODE_UA ?? 'futsal-scores-geocoder/1.0 (+https://github.com/bilchki/futsal-scores)';
 const ADDRESSES = JSON.parse(fs.readFileSync(new URL('../data/salles-adresses.json', import.meta.url), 'utf8'));
 // Belgique (large) : refuse tout résultat hors du pays.
 const BE = { s: 49.45, n: 51.55, w: 2.5, e: 6.45 };
@@ -44,7 +44,9 @@ function inCity(hit, city) {
 }
 
 async function locate(code, v) {
-  const off = ADDRESSES[code];
+  // Adresse officielle : seulement si elle est bien dans la ville de cette salle (codes partagés par deux villes).
+  const wrongCity = shared.has(code) && ADDRESSES[code]?.locality && norm(ADDRESSES[code].locality) !== norm(v.city);
+  const off = wrongCity ? undefined : ADDRESSES[code];
   if (off?.street) {
     const street = off.number ? `${off.number} ${off.street}` : off.street.replace(/,\s*(\d+\w*)$/, ' $1');
     const r = await nominatim({ street, postalcode: off.postalCode, city: off.locality, country: 'Belgique' });
@@ -63,20 +65,21 @@ async function locate(code, v) {
 }
 
 const data = SRC.startsWith('http') ? await (await fetch(SRC)).json() : JSON.parse(fs.readFileSync(SRC, 'utf8'));
+const shared = sharedCodes(data);
 const venues = new Map();
-for (const p of data.provinces) for (const [code, v] of Object.entries(p.venues ?? {})) venues.set(code, v);
+for (const p of data.provinces) for (const [code, v] of Object.entries(p.venues ?? {})) venues.set(geoKey(code, v.city, shared), { code, v });
 const geo = loadGeo();
-const todo = [...venues].filter(([code]) => !geo[code]);
+const todo = [...venues].filter(([key]) => !geo[key]);
 console.log(`${venues.size} salles, ${todo.length} à placer`);
 const stats = { a: 0, s: 0, c: 0, none: 0 };
-for (const [code, v] of todo) {
+for (const [key, { code, v }] of todo) {
   const g = await locate(code, v);
   if (g) {
-    geo[code] = g;
+    geo[key] = g;
     stats[g.precision]++;
     const sorted = Object.fromEntries(Object.keys(geo).sort().map((k) => [k, geo[k]]));
     fs.writeFileSync(GEO_FILE, JSON.stringify(sorted).replace(/},"/g, '},\n"') + '\n');
   } else stats.none++;
-  console.log(`${code.padEnd(5)} ${g ? g.precision : '—'}  ${v.name ?? ''}, ${v.city ?? ''}`);
+  console.log(`${key.padEnd(5)} ${g ? g.precision : '—'}  ${v.name ?? ''}, ${v.city ?? ''}`);
 }
 console.log(`Terminé : ${stats.a} par adresse, ${stats.s} par nom de salle, ${stats.c} au centre de la commune, ${stats.none} non placées`);
