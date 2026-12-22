@@ -99,7 +99,57 @@ test('envoi par lots de 100 et jetons refusés', async () => {
   const msgs = Array.from({ length: 150 }, (_, i) => ({ to: `T${i}`, title: 't', body: 'b' }));
   const r = await sendAll(msgs, { fetchImpl });
   assert.deepEqual(calls, [100, 50]);
-  assert.deepEqual(r, { ok: 149, failed: 1, invalid: ['T5'] });
+  assert.deepEqual(r, { ok: 149, failed: 1, invalid: ['T5'], foreign: 0 });
+});
+
+test('jeton d’une autre application : retiré, le lot repart pour les autres', async () => {
+  const refuse = (batch) => {
+    const other = batch.filter((x) => x.to.startsWith('X')).map((x) => x.to);
+    if (!other.length) return null;
+    const mine = batch.filter((x) => !x.to.startsWith('X')).map((x) => x.to);
+    return { ok: false, json: async () => ({ errors: [{ code: 'PUSH_TOO_MANY_EXPERIENCE_IDS', details: { '@moi/app': [...new Set(mine)], '@autre/app': [...new Set(other)] } }] }) };
+  };
+  const calls = [];
+  const fetchImpl = async (url, init) => {
+    const batch = JSON.parse(init.body);
+    calls.push(batch.map((x) => x.to).join(','));
+    return refuse(batch) ?? { ok: true, json: async () => ({ data: batch.map(() => ({ status: 'ok' })) }) };
+  };
+  // Le téléphone X1 (autre application) a deux messages, au milieu de trois vrais téléphones.
+  const msgs = ['A', 'X1', 'B', 'X1', 'C'].map((to) => ({ to, title: 't', body: 'b' }));
+  const r = await sendAll(msgs, { fetchImpl, experience: '@moi/app' });
+  assert.deepEqual(calls, ['A,X1,B,X1,C', 'A,B,C']);
+  assert.deepEqual(r, { ok: 3, failed: 2, invalid: ['X1'], foreign: 2 });
+
+  // Nom de l'app inconnu : le groupe le plus nombreux reçoit ses messages, rien n'est retiré de la base.
+  calls.length = 0;
+  const r2 = await sendAll(msgs, { fetchImpl });
+  assert.deepEqual(calls, ['A,X1,B,X1,C', 'A,B,C']);
+  assert.deepEqual(r2, { ok: 3, failed: 2, invalid: [], foreign: 2 });
+
+  // Nom donné mais absent de la réponse (mauvais réglage) : jamais de retrait.
+  const r3 = await sendAll(msgs, { fetchImpl, experience: '@erreur/app' });
+  assert.deepEqual(r3.invalid, []);
+
+  // Lot fait seulement de téléphones d'une autre application : rien envoyé, tous retirés.
+  calls.length = 0;
+  const r4 = await sendAll([{ to: 'X1' }, { to: 'X2' }], { fetchImpl: async (url, init) => { calls.push(1); return { ok: false, json: async () => ({ errors: [{ code: 'PUSH_TOO_MANY_EXPERIENCE_IDS', details: { '@autre/app': ['X1'], '@encore/app': ['X2'] } }] }) }; }, experience: '@moi/app' });
+  assert.deepEqual([calls.length, r4.ok, r4.invalid.length], [1, 0, 0]);
+});
+
+test('panne passagère d’Expo : une deuxième tentative, puis abandon du lot seulement', async () => {
+  let n = 0;
+  const fetchImpl = async (url, init) => {
+    n++;
+    const batch = JSON.parse(init.body);
+    if (n === 1) return { ok: false, json: async () => ({ errors: [{ code: 'INTERNAL_SERVER_ERROR' }] }) };
+    if (n === 2) return { ok: true, json: async () => ({ data: batch.map(() => ({ status: 'ok' })) }) };
+    throw new Error('réseau coupé');
+  };
+  const msgs = Array.from({ length: 150 }, (_, i) => ({ to: `T${i}` }));
+  const r = await sendAll(msgs, { fetchImpl, pause: 0 });
+  // Lot 1 : refusé puis accepté. Lot 2 : réseau coupé deux fois, abandonné sans faire échouer le passage.
+  assert.deepEqual([n, r.ok, r.failed], [4, 100, 50]);
 });
 
 test('rappel : 6 h avant le match, jamais avant 9 h, une seule fois, jamais la nuit', async () => {

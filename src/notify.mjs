@@ -164,19 +164,62 @@ export function buildMessages(events, subscriptions) {
   return messages;
 }
 
-/** Envoi par lots de 100. Renvoie les jetons à supprimer (appareil désinscrit chez Apple/Google). */
-export async function sendAll(messages, { fetchImpl = fetch, accessToken } = {}) {
+/** Première erreur d'un lot refusé en entier par Expo ({ code, details }), ou {}. */
+async function requestError(res) {
+  try {
+    return (await res.json())?.errors?.[0] ?? {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Envoi par lots de 100. Renvoie les jetons à supprimer : appareil désinscrit chez Apple/Google, ou jeton d'une autre
+ * application Expo. Un seul jeton d'une autre application fait refuser tout le lot (PUSH_TOO_MANY_EXPERIENCE_IDS) :
+ *  - experience donné (« @compte/projet » de l'app) : les jetons des autres applications sont retirés, le lot repart sans eux ;
+ *    s'il n'est pas dans la réponse d'Expo (aucun téléphone de l'app dans le lot, ou mauvais réglage) : rien n'est envoyé ni retiré ;
+ *  - experience non donné : le lot repart avec le groupe le plus nombreux, sans rien retirer de la base.
+ * Autre refus (panne d'Expo, réseau) : une deuxième tentative après une pause.
+ */
+export async function sendAll(messages, { fetchImpl = fetch, accessToken, experience = null, pause = 2000 } = {}) {
   const invalid = new Set();
   let ok = 0;
   let failed = 0;
-  for (let i = 0; i < messages.length; i += 100) {
-    const batch = messages.slice(i, i + 100);
-    const res = await fetchImpl(EXPO_PUSH_URL, {
+  let foreign = 0;
+  const post = (batch) =>
+    fetchImpl(EXPO_PUSH_URL, {
       method: 'POST',
       headers: { accept: 'application/json', 'content-type': 'application/json', ...(accessToken ? { authorization: `Bearer ${accessToken}` } : {}) },
       body: JSON.stringify(batch),
-    });
-    if (!res.ok) {
+    }).catch(() => null);
+  for (let i = 0; i < messages.length; i += 100) {
+    let batch = messages.slice(i, i + 100);
+    let res = await post(batch);
+    if (!res?.ok) {
+      const err = res ? await requestError(res) : {};
+      const groups = err.code === 'PUSH_TOO_MANY_EXPERIENCE_IDS' && err.details && typeof err.details === 'object'
+        ? Object.entries(err.details).filter(([, tokens]) => Array.isArray(tokens))
+        : [];
+      if (groups.length && experience && !groups.some(([name]) => name === experience)) {
+        failed += batch.length;
+        continue;
+      }
+      if (groups.length) {
+        const known = !!experience;
+        const [, tokens] = known ? groups.find(([name]) => name === experience) : groups.sort((a, b) => b[1].length - a[1].length)[0];
+        const mine = new Set(tokens);
+        for (const m of batch) {
+          if (mine.has(m.to)) continue;
+          foreign++;
+          failed++;
+          if (known) invalid.add(m.to);
+        }
+        batch = batch.filter((m) => mine.has(m.to));
+        if (!batch.length) continue;
+      } else if (pause) await new Promise((r) => setTimeout(r, pause));
+      res = await post(batch);
+    }
+    if (!res?.ok) {
       failed += batch.length;
       continue;
     }
@@ -189,5 +232,5 @@ export async function sendAll(messages, { fetchImpl = fetch, accessToken } = {})
       }
     });
   }
-  return { ok, failed, invalid: [...invalid] };
+  return { ok, failed, invalid: [...invalid], foreign };
 }

@@ -5,6 +5,7 @@
  *   NOTIFY_APIKEY  clé publique (« publishable ») de ce projet : pas un secret, la même que dans l'app
  *   NOTIFY_KEY     clé secrète du robot (seule son empreinte est dans la base)
  *   EXPO_ACCESS_TOKEN (facultatif) jeton d'accès Expo Push
+ *   EXPO_EXPERIENCE (facultatif) nom Expo de l'app (« @compte/projet ») : les jetons d'une autre application sont retirés
  * Sans NOTIFY_URL / NOTIFY_KEY : rien n'est envoyé (service pas encore en ligne).
  */
 import fs from 'node:fs';
@@ -13,6 +14,7 @@ import { buildMessages, sendAll } from './notify.mjs';
 
 const file = process.argv[2] ?? 'notif/events.json';
 const { NOTIFY_URL, NOTIFY_APIKEY, NOTIFY_KEY, EXPO_ACCESS_TOKEN } = process.env;
+const experience = process.env.EXPO_EXPERIENCE || null;
 if (!NOTIFY_URL || !NOTIFY_APIKEY || !NOTIFY_KEY) {
   console.log('Notifications : service non configuré, rien envoyé.');
   process.exit(0);
@@ -67,7 +69,7 @@ try {
     if (news.entered > 0 || important) {
       const recipients = await rpc('robot_goal_recipients', {});
       const msgs = buildGoalMessages(news, events, recipients);
-      const sent = await sendAll(msgs, { accessToken: EXPO_ACCESS_TOKEN });
+      const sent = await sendAll(msgs, { accessToken: EXPO_ACCESS_TOKEN, experience });
       if (sent.invalid.length) await rpc('push_remove_tokens', { p_tokens: sent.invalid });
       console.log(`Goal du mois : notification à ${recipients.length} téléphone(s), ${sent.ok} envoyée(s), ${sent.failed} échec(s).`);
     }
@@ -98,6 +100,6 @@ const teams = [...new Set(events.flatMap((e) => e.teams))];
 const subscriptions = [];
 for (let i = 0; i < teams.length; i += 5000) subscriptions.push(...(await rpc('push_recipients', { p_teams: teams.slice(i, i + 5000) })));
 const messages = buildMessages(events, subscriptions);
-const r = await sendAll(messages, { accessToken: EXPO_ACCESS_TOKEN });
+const r = await sendAll(messages, { accessToken: EXPO_ACCESS_TOKEN, experience });
 if (r.invalid.length) await rpc('push_remove_tokens', { p_tokens: r.invalid });
-console.log(`Notifications : ${events.length} événements, ${subscriptions.length} téléphones concernés, ${r.ok} envoyées, ${r.failed} échecs, ${r.invalid.length} jetons retirés.`);
+console.log(`Notifications : ${events.length} événements, ${subscriptions.length} téléphones concernés, ${r.ok} envoyées, ${r.failed} échecs, ${r.invalid.length} jetons retirés${r.foreign ? ` (${r.foreign} message(s) pour un téléphone d'une autre application)` : ''}.`);

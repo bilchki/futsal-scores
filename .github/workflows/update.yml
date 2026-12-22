@@ -134,4 +134,7 @@ jobs:
           NOTIFY_APIKEY: sb_publishable_kYh7XCZVer1KjSMKQPVI7A_2qQXxcqU
           NOTIFY_KEY: ${{ secrets.NOTIFY_KEY }}
           EXPO_ACCESS_TOKEN: ${{ secrets.EXPO_ACCESS_TOKEN }}
+          # Nom Expo de l'app (variable du dépôt) : un téléphone inscrit avec le jeton d'une autre application est retiré
+          # au lieu de bloquer l'envoi à tout le monde.
+          EXPO_EXPERIENCE: ${{ vars.EXPO_EXPERIENCE }}
         run: node src/notify-cli.mjs notif/events.json
