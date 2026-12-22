@@ -114,6 +114,16 @@ export const MAX_REFILLS = 250;
 export const MAX_DETAILS_CATCHUP_VL = 150;
 /** Feuille qui ne colle pas au score : relue une fois par jour pendant ce nombre de jours (la RBFA corrige souvent après coup). */
 export const RECHECK_DAYS = 14;
+/** Ensuite, une fois par semaine : la RBFA complète parfois une feuille des semaines plus tard (pas les U15 / U17, sans noms). */
+export const RECHECK_LATE_DAYS = 7;
+const isYouth = (code) => /^(2?U)?1[57]/.test(String(code ?? ''));
+
+/** Faut-il relire aujourd'hui une feuille qui ne colle pas au score ? `last` : jour de la dernière relecture. */
+export function recheckDue(date, last, today, code) {
+  if (!date || !today || last === today) return false;
+  if (dayDiff(date, today) <= RECHECK_DAYS) return true;
+  return !isYouth(code) && (!last || dayDiff(last, today) >= RECHECK_LATE_DAYS);
+}
 /** Au plus ce nombre de relectures par passage (après les fiches nouvelles). */
 export const MAX_RECHECKS = 30;
 /** Au-delà de ce nombre de matchs joués sans buts, on est en rattrapage (voir aussi src/gate.mjs). */
@@ -528,9 +538,9 @@ export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, m
         if (wantCards && Array.isArray(p.lineup)) g.lineup = p.lineup;
         if (p.gk) g.gk = p.gk;
         report.goalsKept++;
-        // Gardien : feuille qui ne colle pas au score, relue une fois par jour pendant RECHECK_DAYS jours.
+        // Gardien : feuille qui ne colle pas au score, relue une fois par jour pendant RECHECK_DAYS jours, puis une fois par semaine.
         const today = String(now ?? '').slice(0, 10);
-        if (today && g.date && !sheetMatches(g.goals, g.hs, g.as) && dayDiff(g.date, today) <= RECHECK_DAYS && g.gk !== today && (rid.has(g.id) || g.rid)) {
+        if (!sheetMatches(g.goals, g.hs, g.as) && recheckDue(g.date, g.gk, today, code) && (rid.has(g.id) || g.rid)) {
           // (la relecture reprend aussi les cartons)
           rechecks.push({ g, id: rid.get(g.id) ?? g.rid, cards: wantCards, recheck: true });
         } else if (wantCards && (!g.cards || !g.lineup) && (rid.has(g.id) || g.rid)) {
@@ -568,6 +578,7 @@ export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, m
   queue.sort((a, b) => `${b.g.date} ${b.g.time ?? ''}`.localeCompare(`${a.g.date} ${a.g.time ?? ''}`));
   // Relectures du gardien : après les fiches nouvelles, dans la limite restante.
   const work = queue.slice(0, maxDetails);
+  rechecks.sort((a, b) => String(b.g.date).localeCompare(String(a.g.date)));
   work.push(...rechecks.slice(0, Math.min(MAX_RECHECKS, Math.max(0, maxDetails - work.length))));
   // Rattrapage des compositions / cartons : à part, sans prendre la place des fiches nouvelles.
   refills.sort((a, b) => `${b.g.date} ${b.g.time ?? ''}`.localeCompare(`${a.g.date} ${a.g.time ?? ''}`));
@@ -625,7 +636,7 @@ export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, m
 
   // Meilleurs buteurs : seulement si toutes les fiches des matchs joués de la série sont lues.
   for (const s of nat.series) {
-    const played = s.games.filter((g) => g.hs != null && g.status !== 'forfait');
+    const played = s.games.filter((g) => counted(g, now));
     // Un match introuvable sur le site (pas de numéro RBFA) ne bloque pas le classement s'il ne peut plus
     // arriver : daté de plus de 3 jours, ou daté dans le futur alors qu'il a déjà un score (donnée anormale).
     const today = String(now ?? '').slice(0, 10);
@@ -664,7 +675,7 @@ export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, m
     const code = seriesCode(nat, s);
     if (!CARD_SERIES.has(code)) continue;
     const today = String(now ?? '').slice(0, 10);
-    const played = s.games.filter((g) => g.hs != null && g.status !== 'forfait');
+    const played = s.games.filter((g) => counted(g, now));
     const lost = (g) => !g.rid && !Array.isArray(g.cards) && (g.date > today || daysBetween(g.date, today) > 3);
     if (!played.length || played.some((g) => !Array.isArray(g.cards) && !lost(g))) continue;
     const players = new Map();
@@ -898,6 +909,14 @@ export function sheetMatches(goals, hs, as) {
   const n = [0, 0];
   for (const [, side, , own] of goals ?? []) n[own ? 1 - side : side]++;
   return n[0] === hs && n[1] === as;
+}
+
+/**
+ * Match qui compte pour les buteurs et les cartons : joué, pas un forfait, et pas daté dans le futur. Un match arrêté puis
+ * reprogrammé garde son score et sa feuille sur le site jusqu'à dropFutureScores : ses buts ne comptent pas.
+ */
+function counted(g, now) {
+  return g.hs != null && g.status !== 'forfait' && !(now && g.date && g.date > brusselsToday(new Date(now)));
 }
 
 /** Jours entre deux dates 'AAAA-MM-JJ' (b - a). */

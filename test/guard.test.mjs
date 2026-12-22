@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { buildNational } from '../src/rbfa.mjs';
-import { applyLive, sheetMatches } from '../src/bfl.mjs';
+import { applyLive, sheetMatches, recheckDue } from '../src/bfl.mjs';
 import { findAnomalies, keysOf, plan, sheetCount } from '../src/guard.mjs';
 
 const NOW = '2026-12-19T14:00:00.000Z';
@@ -64,12 +64,32 @@ test('gardien : feuille anormale relue une fois par jour, corrigée si la RBFA l
   const game = n.series[0].games[0];
   assert.equal(game.goals.length, 12);
   assert.equal(game.gk, '2026-12-19');
-  // Déjà relue aujourd'hui, ou trop ancienne : pas relue.
-  for (const [o, now] of [[{ gk: '2026-12-19' }, NOW], [{}, '2027-01-10T14:00:00.000Z']]) {
+  // Déjà relue aujourd'hui, ou feuille de plus de 14 jours relue il y a moins d'une semaine : pas relue.
+  for (const [o, now] of [[{ gk: '2026-12-19' }, NOW], [{ gk: '2027-01-08' }, '2027-01-10T14:00:00.000Z']]) {
     const m = buildNational([row], [], NOW);
     const ask = [];
     await applyLive(m, {}, prevOf(buildNational([row], [], NOW), o), { now, fetchGoals: async (id) => { ask.push(id); return { goals: [], cards: [] }; } });
     assert.deepEqual(ask, []);
     assert.equal(m.series[0].games[0].goals.length, 16);
   }
+});
+
+test('gardien : une vieille feuille incomplète est encore relue une fois par semaine (pas les U15 / U17)', () => {
+  assert.equal(recheckDue('2026-10-07', undefined, '2026-12-22', 'U21/2A'), true); // jamais relue
+  assert.equal(recheckDue('2026-10-07', '2026-12-16', '2026-12-22', 'U21/2A'), false);
+  assert.equal(recheckDue('2026-10-07', '2026-12-15', '2026-12-22', 'U21/2A'), true);
+  assert.equal(recheckDue('2026-12-16', '2026-12-21', '2026-12-22', 'U21/2A'), true); // 14 premiers jours : chaque jour
+  for (const code of ['17A', '15A', 'U17A', '2U15G']) assert.equal(recheckDue('2026-10-07', undefined, '2026-12-22', code), false);
+});
+
+test('match arrêté puis reprogrammé : ses buts et ses cartons ne comptent pas', async () => {
+  const later = { ...row, DATE: '08/01/2027', MD: '6', RH: '0', RA: '2', HOME: 'Oasis', AWAY: 'Sint-Niklaas', REGNUMBERHOME: '27699', REGNUMBERAWAY: '27605' };
+  const n = buildNational([row, later], [], NOW);
+  const games = n.series[0].games;
+  const prev = { series: n.series.map((s) => ({ ...s, games: s.games.map((x) => ({ ...x, hs: x.date > '2027' ? 0 : 4, as: x.date > '2027' ? 2 : 8, rid: String(x.id), goals: x.date > '2027' ? goals(0, 2) : goals(4, 8), cards: [[5, 0, 'A. Carton', 'Y']], lineup: [] })) })) };
+  // Le site garde le score du match arrêté.
+  for (const g of games) Object.assign(g, g.date > '2027' ? { hs: 0, as: 2, status: 'joue' } : { hs: 4, as: 8, status: 'joue' });
+  await applyLive(n, {}, prev, { now: NOW, fetchGoals: async () => ({ goals: [], cards: [] }) });
+  assert.equal(n.series[0].scorers.rows.reduce((t, r) => t + r[4], 0), 12); // et pas 14
+  assert.equal(n.series[0].cards.rows.reduce((t, r) => t + r[3], 0), 1);
 });
