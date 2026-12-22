@@ -90,11 +90,39 @@ export function cupSeries(code, def) {
   return s;
 }
 
-/** Salle d'une fiche de match (province vl) : code stable VL-… et { name, city }, ou null. */
-export function venueOf(location) {
+const plain = (x) => String(x ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+/** Mots qui ne distinguent pas une salle d'une autre. */
+const GENERIC = new Set(('hall halle salle sporthal sportzaal sportcomplex sportcentrum complexe complex centre center centrum sportif sportive sports sport ' +
+  'omnisports omnisport communal communale gemeentelijke gemeentelijk stedelijke stedelijk de du des la le les het van d l et en').split(' '));
+const hallKey = (name, city) => {
+  const words = [...new Set(plain(name).split(/[^a-z0-9]+/).filter((w) => w && !GENERIC.has(w)))].sort();
+  const town = plain(city).replace(/[^a-z0-9]+/g, ' ').trim();
+  return words.length && town ? `${town}|${words.join(' ')}` : null;
+};
+
+/**
+ * Salles déjà connues (lffs.eu, liste tenue à la main) : pour ne pas créer une deuxième fois la même salle
+ * quand le site de la RBFA la nomme. list : [[code, { name, city }], …]. Deux salles au même nom dans la même
+ * commune : aucune des deux n'est reprise (dans le doute, on ne fusionne pas).
+ */
+export function knownHalls(list) {
+  const index = new Map();
+  for (const [code, v] of list ?? []) {
+    const k = hallKey(v?.name, v?.city);
+    if (!k) continue;
+    const seen = index.get(k);
+    index.set(k, seen === undefined || seen?.code === code ? { code, venue: { name: v.name, city: v.city ?? null } } : null);
+  }
+  return index;
+}
+
+/** Salle d'une fiche de match : celle déjà connue si c'est la même (known), sinon un code stable VL-… ; { code, venue: { name, city } } ou null. */
+export function venueOf(location, known = null) {
   const name = String(location?.name ?? '').replace(/\s+/g, ' ').trim();
   if (!name) return null;
   const city = String(location?.city ?? '').replace(/\s+/g, ' ').trim() || null;
+  const same = known?.get(hallKey(name, city));
+  if (same) return same;
   let h = 2166136261;
   const key = `${name}|${city ?? ''}`.toLowerCase();
   for (let i = 0; i < key.length; i++) {
@@ -126,6 +154,34 @@ export function recheckDue(date, last, today, code) {
 }
 /** Au plus ce nombre de relectures par passage (après les fiches nouvelles). */
 export const MAX_RECHECKS = 30;
+/** Salles des matchs à venir, lues sur la fiche officielle du match : au plus ce nombre de fiches par passage. */
+export const MAX_VENUE_LOOKUPS = 40;
+/** Une salle déjà lue est relue quand le match approche (dans les VENUE_SOON jours), si la lecture date de plus de VENUE_STALE jours. */
+export const VENUE_SOON = 10;
+export const VENUE_STALE = 7;
+/** Salle seulement supposée (salle habituelle de l'équipe) : vérifiée sur la fiche dans les VENUE_GUESS jours avant le match. */
+export const VENUE_GUESS = 21;
+
+/**
+ * Matchs à venir dont il faut lire la salle sur la fiche officielle, les plus proches d'abord.
+ * g.vs = jour de la dernière lecture de la fiche pour la salle (publié, comme g.gk).
+ * Une salle sans g.vs qui ne vient pas d'une fiche (liste tenue à la main, codes NAT-… ou lffs.eu) n'est jamais touchée.
+ */
+export function venueLookupsDue(nat, today) {
+  const due = [];
+  for (const s of nat.series ?? []) {
+    for (const g of s.games ?? []) {
+      if (g.status !== 'prevu' || !g.rid || !g.date || !today || g.date < today) continue;
+      const days = dayDiff(g.date, today);
+      if (g.vs) {
+        // Fiche déjà lue : relue quand le match approche (tous les 2 jours si elle ne donnait pas de salle).
+        if (days <= VENUE_SOON && dayDiff(g.vs, today) >= (g.venue ? VENUE_STALE : 2)) due.push(g);
+      } else if (!g.venue) due.push(g);
+      else if (String(g.venue).startsWith('VL-') && days <= VENUE_GUESS) due.push(g);
+    }
+  }
+  return due.sort(byDate);
+}
 /** Au-delà de ce nombre de matchs joués sans buts, on est en rattrapage (voir aussi src/gate.mjs). */
 export const CATCHUP_THRESHOLD = 20;
 
@@ -252,7 +308,8 @@ export function spreadHomeVenues(vl, prevVl) {
   for (const s of vl.series) {
     for (const g of s.games) {
       if (!g.venue && prev.has(g.id)) g.venue = prev.get(g.id);
-      if (g.venue && vl.venues[g.venue] && g.hs != null) {
+      // Sources : un match joué, ou un match à venir dont la salle a été lue sur sa fiche officielle (g.vs).
+      if (g.venue && vl.venues[g.venue] && (g.hs != null || g.vs)) {
         const k = home.get(nameOf(g.home));
         if (!k || g.date > k[0]) home.set(nameOf(g.home), [g.date, g.venue]);
       }
@@ -430,7 +487,7 @@ export function keepPreviousRanking(s, prev) {
 
 const byDate = (a, b) => `${a.date} ${a.time ?? ''}`.localeCompare(`${b.date} ${b.time ?? ''}`);
 
-export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, maxDetails = MAX_DETAILS, venues = false } = {}) {
+export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, maxDetails = MAX_DETAILS, venues = false, venueLookups = 0, knownVenues = null } = {}) {
   const prevGames = new Map();
   for (const s of prevNat?.series ?? []) for (const g of s.games ?? []) prevGames.set(g.id, g);
   const report = { scores: 0, kept: 0, unmatched: 0, pendingRead: 0, lineupsAsked: 0, goalsRead: 0, goalsKept: 0, cardsRead: 0, scorers: [], cards: [] };
@@ -520,6 +577,14 @@ export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, m
     for (const g of games) {
       const p = prevGames.get(g.id);
       if (!g.rid && p?.rid) g.rid = p.rid;
+      // Salle déjà lue sur la fiche officielle : gardée, avec le jour de sa lecture.
+      if (venues && p?.vs && !g.venue) {
+        g.vs = p.vs;
+        if (p.venue && prevNat?.venues?.[p.venue]) {
+          g.venue = p.venue;
+          nat.venues[p.venue] ??= { name: prevNat.venues[p.venue].name, city: prevNat.venues[p.venue].city };
+        }
+      }
       // Score déjà reçu du site au passage précédent : on le garde même si le site ne répond pas cette fois
       // (sinon le score disparaîtrait puis reviendrait, avec une deuxième notification).
       if (g.hs == null && p?.hs != null && p?.as != null && g.status !== 'remis' && g.status !== 'forfait') {
@@ -593,7 +658,8 @@ export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, m
       const cards = Array.isArray(res) ? [] : (res?.cards ?? []);
       const lineup = Array.isArray(res) ? [] : (res?.lineup ?? []);
       // Salle du match (province vl seulement : les fichiers de Voetbal Vlaanderen ne la donnent pas).
-      const v = venues && !Array.isArray(res) ? venueOf(res?.location) : null;
+      // Jamais à la place d'une salle de la liste tenue à la main (codes NAT-… ou lffs.eu, sans g.vs).
+      const v = venues && !Array.isArray(res) && (!g.venue || g.vs || String(g.venue).startsWith('VL-')) ? venueOf(res?.location, knownVenues) : null;
       if (v) {
         nat.venues[v.code] ??= v.venue;
         g.venue = v.code;
@@ -633,6 +699,28 @@ export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, m
     }
   }
   report.waiting = Math.max(0, queue.length - maxDetails);
+
+  // Salles des matchs à venir : lues sur la fiche officielle de chaque match, les plus proches d'abord.
+  report.venuesAsked = 0;
+  report.venuesFound = 0;
+  if (venues && venueLookups > 0 && !report.error) {
+    const today = String(now ?? '').slice(0, 10);
+    for (const g of venueLookupsDue(nat, today).slice(0, venueLookups)) {
+      try {
+        const res = await fetchGoals(g.rid);
+        report.venuesAsked++;
+        g.vs = today;
+        const v = Array.isArray(res) ? null : venueOf(res?.location, knownVenues);
+        if (!v) continue;
+        nat.venues[v.code] ??= v.venue;
+        g.venue = v.code;
+        report.venuesFound++;
+      } catch (e) {
+        report.error = e.message;
+        break;
+      }
+    }
+  }
 
   // Meilleurs buteurs : seulement si toutes les fiches des matchs joués de la série sont lues.
   for (const s of nat.series) {
@@ -772,7 +860,7 @@ export function seasonWindows(season, now) {
 }
 
 /** Lit le site et complète nat. Ne lève jamais d'erreur : tout problème est écrit dans le journal. */
-export async function addLive(nat, prevNat, season, now, { recentOnly = false, fetchImpl = fetch, ids = BFL_SERIES.ids, cups = ids === BFL_SERIES.ids ? BFL_SERIES.cups : {}, label = 'direct RBFA', venues = false, maxCatchup = MAX_DETAILS_CATCHUP } = {}) {
+export async function addLive(nat, prevNat, season, now, { recentOnly = false, fetchImpl = fetch, ids = BFL_SERIES.ids, cups = ids === BFL_SERIES.ids ? BFL_SERIES.cups : {}, label = 'direct RBFA', venues = false, maxCatchup = MAX_DETAILS_CATCHUP, venueLookups = 0, knownVenues = null } = {}) {
   if (season !== BFL_SERIES.season) {
     console.log(`${label} : identifiants des séries pour ${BFL_SERIES.season}, saison actuelle ${season} → à relever (src/bfl.mjs)`);
   }
@@ -862,7 +950,7 @@ export async function addLive(nat, prevNat, season, now, { recentOnly = false, f
   nat.series = nat.series.filter((x) => !(x.kind === 'coupe' && cupCodes.has(seriesCode(nat, x)) && !x.games.length));
   console.log(`${label} : calendrier du site pour ${cal.site.length} série(s)${cal.previous.length ? `, déjà publié pour ${cal.previous.join(', ')}` : ''}${cal.files.length ? `, fichiers pour ${cal.files.join(', ')}` : ''}`);
   try {
-    const r = await applyLive(nat, live, prevNat, { fetchGoals, now, season, maxDetails: catchup ? maxCatchup : MAX_DETAILS, venues });
+    const r = await applyLive(nat, live, prevNat, { fetchGoals, now, season, maxDetails: catchup ? maxCatchup : MAX_DETAILS, venues, venueLookups, knownVenues });
     // Classements du site (à jour) à la place de ceux des fichiers.
     const done = [];
     for (const s of nat.series) {
@@ -891,6 +979,7 @@ export async function addLive(nat, prevNat, season, now, { recentOnly = false, f
       `${label} : ${r.scores} score(s) en avance sur les fichiers${r.changed ? ` (dont ${r.changed} corrigé(s))` : ""}, ${r.kept} gardé(s) du passage précédent, ` +
         `${r.unmatched} match(s) non reconnu(s) ; fiches lues ${r.goalsRead}, gardées ${r.goalsKept}, en attente ${r.waiting}` +
         ` ; gardien : ${r.rechecked} feuille(s) relue(s), ${r.fixed} corrigée(s)` +
+        `${r.venuesAsked ? ` ; salles : ${r.venuesFound} lue(s) sur ${r.venuesAsked} fiche(s) de matchs à venir` : ''}` +
         `${r.error ? ` (arrêt : ${r.error})` : ''} ; buteurs : ${r.scorers.join(', ') || 'aucune série complète'}` +
         ` ; cartons : ${r.cards.join(', ') || 'aucune série complète'} (${r.cardsRead} fiche(s) relue(s) pour eux)`,
     );
