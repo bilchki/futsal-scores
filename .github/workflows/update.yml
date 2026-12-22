@@ -41,7 +41,7 @@ jobs:
     timeout-minutes: 150
     environment:
       name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+      url: ${{ steps.deploy.outputs.page_url || steps.deploy2.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
 
@@ -101,6 +101,18 @@ jobs:
       - name: Publication
         id: deploy
         if: steps.gate.outputs.go == 'true'
+        continue-on-error: true
+        uses: actions/deploy-pages@v4
+
+      # GitHub ne trouve parfois pas le fichier qu'il vient de recevoir (22/12/2026) : une deuxième tentative.
+      # Si elle échoue aussi, le passage est en échec et rien n'est notifié.
+      - name: Attente avant la deuxième tentative
+        if: steps.gate.outputs.go == 'true' && steps.deploy.outcome == 'failure'
+        run: sleep 30
+
+      - name: Publication (deuxième tentative)
+        id: deploy2
+        if: steps.gate.outputs.go == 'true' && steps.deploy.outcome == 'failure'
         uses: actions/deploy-pages@v4
 
       # Gardien : anomalies des données (feuilles qui ne collent pas au score, matchs sans score…) dans un ticket GitHub.
