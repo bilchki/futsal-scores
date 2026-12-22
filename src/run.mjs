@@ -19,6 +19,7 @@ import { addScorers } from './buteurs.mjs';
 import { addLive, BFL_SERIES, dropFutureScores, MAX_DETAILS_CATCHUP_VL, spreadHomeVenues } from './bfl.mjs';
 import { applyLogos, readLogos } from './logos.mjs';
 import { pendingByProvince } from './gate.mjs';
+import { hidePlayers, parseHidden } from './hide.mjs';
 
 const OUT = process.env.OUT ?? 'public/donnees.json';
 
@@ -43,6 +44,10 @@ async function loadPrevious() {
 
 const { weekday, hour } = brusselsNow();
 const previous = await loadPrevious();
+// Joueurs qui ont demandé à ne pas apparaître : cachés dans tout ce qui est publié.
+const hidden = parseHidden(process.env.JOUEURS_CACHES);
+const hide = (d) => { const n = hidePlayers(d, hidden); if (hidden.length) console.log(`Joueurs cachés à leur demande : ${hidden.length} (${n} endroit(s))`); };
+hide(previous);
 
 // REBUILD_ONLY=1 : republie les données actuelles sans relire le site (ex. nouveaux agendas).
 if (process.env.REBUILD_ONLY === '1') {
@@ -66,6 +71,7 @@ const captured = await scrapeAll({ full, only, limit, plan });
 const { data, report } = merge(previous, captured, new Date().toISOString(), { complete: !scoresOnly });
 await addNational(data, previous);
 await addFlanders(data, previous);
+hide(data);
 const future = dropFutureScores(data);
 if (future) console.log(`Scores impossibles retirés (match à venir déjà « joué », score négatif) : ${future}`);
 console.log(report.join('\n'));

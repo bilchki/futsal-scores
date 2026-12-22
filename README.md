@@ -17,7 +17,8 @@ Il reçoit un signal toutes les 15 minutes (GitHub et une horloge Supabase), mai
 
 ## Données personnelles
 Ne sont **jamais** repris : noms des arbitres, contacts des clubs (e-mails, téléphones), codes d'encodage des matchs, frais.
-Les **joueurs** (buts, cartons, présence) ne sont repris que pour les séries nationales seniors, avec l'initiale du prénom et le nom de famille.
+Les **joueurs** sont repris avec l'initiale du prénom et le nom de famille : buts, cartons et présence pour les séries nationales seniors ; buts seulement pour les U21 nationaux et l'Interprovinciale flamande ; aucun nom en U17 et U15.
+Un joueur qui ne veut pas apparaître est caché partout (secret `JOUEURS_CACHES`, voir `src/hide.mjs`).
 Les **logos** de `site/logos/` ne sont publiés qu'avec l'accord écrit de chaque club.
 Chaque objet est reconstruit champ par champ (`src/sanitize.mjs`) et une vérification bloque la publication si un champ interdit apparaît.
 

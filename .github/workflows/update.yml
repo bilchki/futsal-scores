@@ -84,6 +84,8 @@ jobs:
           MODE: ${{ steps.gate.outputs.mode }}
           # Futsal national (fichiers RBFA) : activé par la variable du dépôt NATIONALE=1.
           NATIONALE: ${{ vars.NATIONALE }}
+          # Joueurs qui ont demandé à ne pas apparaître (voir src/hide.mjs) : secret, car ce dépôt est public.
+          JOUEURS_CACHES: ${{ secrets.JOUEURS_CACHES }}
           PREVIOUS_URL: https://bilchki.github.io/futsal-scores/donnees.json
           OUT: public/donnees.json
         run: |
