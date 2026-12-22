@@ -262,22 +262,49 @@ const finishedScore = (m) => {
   return [o.homeTeamGoals, o.awayTeamGoals];
 };
 
-/** États du site où un score affiché ne veut rien dire (match pas joué). */
-const NOT_PLAYED = /^(planned|scheduled|postponed|cancel+ed|not_?started)$/i;
+/** États du site où un score affiché n'est pas un résultat (reporté, annulé, arrêté, forfait). */
+const NO_RESULT = /postpon|cancel|stop|abandon|interrupt|suspend|forfeit/i;
+/** État normal d'un match pas encore joué… mais aussi d'un match joué dont la feuille n'est pas clôturée. */
+const NOT_STARTED = /^(planned|scheduled|not_?started)$/i;
+/** Au-delà, une fiche sans score n'est plus relue pour trouver un score provisoire (minutes). */
+const PENDING_MAX = 36 * 60;
+/** Fiches lues au plus par passage pour trouver un score provisoire. */
+export const MAX_PENDING = 25;
+
+/** Match joué depuis au moins 1 h (pas un score de mi-temps) et toujours sans résultat chez nous. */
+const pendingSince = (g, now) => {
+  if (!now || g?.hs != null || (g?.status !== 'prevu' && g?.status !== 'a-confirmer')) return null;
+  const since = minutesSinceKickoff(g, new Date(now));
+  return since != null && since >= 60 ? since : null;
+};
 
 /**
  * Score affiché par le site alors que le match n'est pas encore marqué « terminé » (feuille pas clôturée) :
- * repris seulement au moins 1 h après le coup d'envoi (un match de futsal dure environ 1 h, donc pas un
- * score de mi-temps), sans mention (forfait, arrêté…) et si le site montre le score. Sinon null.
+ * repris seulement au moins 1 h après le coup d'envoi, sans mention (forfait, arrêté…) et si le site montre
+ * le score. Le site laisse le match « planned » jusqu'à la clôture : 0-0 y veut dire « pas de score ». Sinon null.
  */
 export const shownScore = (m, g, now) => {
   const o = m?.outcome;
   if (!o || o.subscript || m.showScore === false) return null;
-  if (NOT_PLAYED.test(m.state ?? '') || NOT_PLAYED.test(o.status ?? '')) return null;
-  if (!Number.isInteger(o.homeTeamGoals) || !Number.isInteger(o.awayTeamGoals)) return null;
-  const since = now && g ? minutesSinceKickoff(g, new Date(now)) : null;
-  if (since == null || since < 60) return null;
-  return [o.homeTeamGoals, o.awayTeamGoals];
+  if (NO_RESULT.test(m.state ?? '') || NO_RESULT.test(o.status ?? '')) return null;
+  const { homeTeamGoals: h, awayTeamGoals: a } = o;
+  if (!Number.isInteger(h) || !Number.isInteger(a) || h < 0 || a < 0) return null;
+  if (h + a === 0 && (NOT_STARTED.test(m.state ?? '') || NOT_STARTED.test(o.status ?? ''))) return null;
+  return pendingSince(g, now) == null ? null : [h, a];
+};
+
+/**
+ * Score provisoire d'après la fiche du match (la fiche est remplie avant le calendrier) : son score, sinon le
+ * compte des buts encodés. Null si la fiche a une mention, est arrêtée / reportée, ou n'a encore aucun but.
+ */
+export const sheetScore = (d, g, now) => {
+  const shown = shownScore(d, g, now);
+  if (shown) return shown;
+  if (!d || d.showScore === false || d.outcome?.subscript || pendingSince(g, now) == null) return null;
+  if (NO_RESULT.test(d.state ?? '') || NO_RESULT.test(d.outcome?.status ?? '')) return null;
+  const n = [0, 0];
+  for (const [, side, , own] of d.goals ?? []) n[own ? 1 - side : side]++;
+  return n[0] + n[1] > 0 ? n : null;
 };
 
 const dayDiff = (a, b) => Math.abs(Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / 86400000;
@@ -385,7 +412,7 @@ const byDate = (a, b) => `${a.date} ${a.time ?? ''}`.localeCompare(`${b.date} ${
 export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, maxDetails = MAX_DETAILS, venues = false } = {}) {
   const prevGames = new Map();
   for (const s of prevNat?.series ?? []) for (const g of s.games ?? []) prevGames.set(g.id, g);
-  const report = { scores: 0, kept: 0, unmatched: 0, goalsRead: 0, goalsKept: 0, cardsRead: 0, scorers: [], cards: [] };
+  const report = { scores: 0, kept: 0, unmatched: 0, pendingRead: 0, goalsRead: 0, goalsKept: 0, cardsRead: 0, scorers: [], cards: [] };
   const queue = [];
   const rechecks = [];
   const refills = [];
@@ -407,6 +434,7 @@ export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, m
       byPair.get(pair).push(g);
     }
     const rid = new Map(); // id du match chez nous → id sur le site
+    const pending = []; // matchs joués sans score sur le calendrier du site : on regarde leur fiche
     const fromLive = []; // matchs dont le score vient du site (pas encore dans les fichiers ni dans leur classement)
 
     for (const m of live?.[code] ?? []) {
@@ -440,6 +468,32 @@ export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, m
         fromLive.push(g);
         report.scores++;
       }
+      const since = pendingSince(g, now);
+      if (since != null && since < PENDING_MAX && m.showScore !== false && !m.outcome?.subscript && !NO_RESULT.test(m.state ?? '')) pending.push({ g, m });
+    }
+
+    for (const { g, m } of pending) {
+      if (report.pendingRead >= MAX_PENDING) break;
+      report.pendingRead++;
+      let d = null;
+      try {
+        d = await fetchGoals(m.id);
+      } catch (e) {
+        console.log(`fiche ${m.id} (match sans score) : ${e.message}`);
+        continue;
+      }
+      const sc = Array.isArray(d) ? sheetScore({ goals: d }, g, now) : sheetScore(d, g, now);
+      const show = (x) => `${x?.state ?? '?'}/${x?.outcome?.status ?? '?'} ${x?.outcome?.homeTeamGoals ?? '?'}-${x?.outcome?.awayTeamGoals ?? '?'}`;
+      console.log(`match sans score ${code} ${g.date} ${g.time ?? ''} n° ${m.id} : calendrier ${show(m)}, fiche ${show(d)}, ${(Array.isArray(d) ? d : d?.goals ?? []).length} but(s) → ${sc ? `provisoire ${sc.join('-')}` : 'rien'}`);
+      if (!sc) continue;
+      [g.hs, g.as] = sc;
+      g.status = 'joue';
+      g.forfeit = null;
+      g.prov = 1;
+      const p = prevGames.get(g.id);
+      if (p?.hs != null && (p.hs !== g.hs || p.as !== g.as)) report.changed = (report.changed ?? 0) + 1;
+      fromLive.push(g);
+      report.scores++;
     }
 
     for (const g of games) {
@@ -741,7 +795,7 @@ export async function addLive(nat, prevNat, season, now, { recentOnly = false, f
   const fetchGoals = async (matchId) => {
     await pause(1000);
     const detail = await query(BFL_QUERIES.match, { matchId: String(matchId), language: 'fr' }, fetchImpl);
-    return { goals: goalsOf(detail), cards: cardsOf(detail), lineup: lineupOf(detail), location: detail?.location ?? null };
+    return { goals: goalsOf(detail), cards: cardsOf(detail), lineup: lineupOf(detail), location: detail?.location ?? null, state: detail?.state ?? null, outcome: detail?.outcome ?? null, showScore: detail?.showScore };
   };
   // Calendrier du site à la place de celui des fichiers ; site sans réponse : matchs déjà publiés ; sinon fichiers.
   const cal = { site: [], previous: [], files: [] };

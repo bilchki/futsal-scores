@@ -52,12 +52,12 @@ test('score en avance sur les fichiers, puis buts de la fiche', async () => {
   assert.equal(n.series[0].scorers.source.label, 'Belgian Futsal League (RBFA)');
 });
 
-test('les fichiers font foi ; match pas fini, mention ou forfait : rien', async () => {
+test('les fichiers font foi ; match reporté, mention ou forfait : rien', async () => {
   const fetchGoals = async () => [];
   let n = nat([row({ RH: '3', RA: '3' })]);
   await applyLive(n, { '2A': [live()] }, null, { now: NOW, fetchGoals });
   assert.deepEqual([game(n).hs, game(n).as], [3, 3]);
-  for (const m of [live({ state: 'planned' }), live({ outcome: { status: 'finished', homeTeamGoals: 5, awayTeamGoals: 0, subscript: 'FF' } })]) {
+  for (const m of [live({ state: 'postponed' }), live({ outcome: { status: 'finished', homeTeamGoals: 5, awayTeamGoals: 0, subscript: 'FF' } })]) {
     n = nat([row()]);
     await applyLive(n, { '2A': [m] }, null, { now: NOW, fetchGoals });
     assert.equal(game(n).hs, null);
@@ -303,4 +303,47 @@ test('score affiché trop tôt, match prévu ou mention : rien', async () => {
     await applyLive(n, { '2A': [m] }, null, { now: NOW, fetchGoals });
     assert.equal(game(n).hs, null);
   }
+});
+
+test('match joué que le site laisse « planned » : score du calendrier, sinon de la fiche, puis corrigé', async () => {
+  const none = { status: 'planned', homeTeamGoals: null, awayTeamGoals: null, subscript: null };
+  const planned = (o = none, x = {}) => live({ state: 'planned', outcome: o, ...x });
+  const run = async (m, detail, prev = null, now = NOW) => {
+    const n = nat([row()]);
+    await applyLive(n, { '2A': [m] }, prev, { now, fetchGoals: async () => detail });
+    return n;
+  };
+  const got = (n) => [game(n).status, game(n).hs, game(n).as, game(n).prov];
+  const goals = [[11, 1, 'A. Un'], [11, 1, 'B. Deux']];
+  // Score sur le calendrier, match encore « planned ».
+  assert.deepEqual(got(await run(planned({ ...none, homeTeamGoals: 0, awayTeamGoals: 2 }), { goals: [] })), ['joue', 0, 2, 1]);
+  // Rien sur le calendrier : score de la fiche, sinon compte des buts (contre son camp = l'autre équipe).
+  assert.deepEqual(got(await run(planned(), { state: 'planned', outcome: { ...none, homeTeamGoals: 3, awayTeamGoals: 2 }, goals: [] })), ['joue', 3, 2, 1]);
+  const first = await run(planned(), { state: 'planned', outcome: none, goals });
+  assert.deepEqual(got(first), ['joue', 0, 2, 1]);
+  assert.deepEqual(got(await run(planned(), { goals: [...goals, [30, 1, 'C. Trois', 1]] }, first)), ['joue', 1, 2, 1]);
+  // 0-0 « planned », fiche vide, mention, arrêté, score caché, ou moins d'1 h de jeu : rien.
+  const zero = { ...none, homeTeamGoals: 0, awayTeamGoals: 0 };
+  assert.equal(game(await run(planned(zero), { state: 'planned', outcome: zero, goals: [] })).hs, null);
+  assert.equal(game(await run(planned({ ...none, subscript: 'FF' }), { goals })).hs, null);
+  assert.equal(game(await run(planned(), { state: 'stopped', outcome: none, goals })).hs, null);
+  assert.equal(game(await run(live({ state: 'stopped', outcome: { ...none, homeTeamGoals: 4, awayTeamGoals: 1 } }), { goals })).hs, null);
+  assert.equal(game(await run(planned(none, { showScore: false }), { goals })).hs, null);
+  assert.equal(game(await run(planned(), { goals }, null, '2026-12-16T21:30:00.000Z')).hs, null);
+});
+
+test('chaîne complète : calendrier du site puis score provisoire, puis score final', async () => {
+  const { useSiteCalendar } = await import('../src/sitecal.mjs');
+  const pass = async (m, prev) => {
+    const n = nat([row()]);
+    const r = useSiteCalendar(n, n.series[0], '2A', [m]);
+    assert.equal(r.skipped, undefined);
+    await applyLive(n, { '2A': [m] }, prev, { now: NOW, fetchGoals: async () => ({ goals: [] }) });
+    return n;
+  };
+  const named = (o) => live({ homeTeam: { ...team('27605'), name: 'Thulin' }, awayTeam: { ...team('27699'), name: 'Dendermonde' }, ...o });
+  const a = await pass(named({ state: 'planned', outcome: { status: 'planned', homeTeamGoals: 0, awayTeamGoals: 2, subscript: null } }), null);
+  assert.deepEqual([game(a).status, game(a).hs, game(a).as, game(a).prov], ['joue', 0, 2, 1]);
+  const b = await pass(named({ outcome: { status: 'finished', homeTeamGoals: 1, awayTeamGoals: 2, subscript: null } }), a);
+  assert.deepEqual([game(b).status, game(b).hs, game(b).as, game(b).prov], ['joue', 1, 2, undefined]);
 });
