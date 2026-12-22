@@ -347,3 +347,25 @@ test('chaîne complète : calendrier du site puis score provisoire, puis score f
   const b = await pass(named({ outcome: { status: 'finished', homeTeamGoals: 1, awayTeamGoals: 2, subscript: null } }), a);
   assert.deepEqual([game(b).status, game(b).hs, game(b).as, game(b).prov], ['joue', 1, 2, undefined]);
 });
+
+test('composition avant le match : D1 et D2 seulement, à partir de 75 min avant, jamais effacée', async () => {
+  const line = [[0, 'A. Un', 1], [1, 'B. Deux', 2]];
+  const m = live({ state: 'planned', outcome: { status: 'planned', homeTeamGoals: null, awayTeamGoals: null } });
+  const run = async (now, lineup, prev = null, div = '2A') => {
+    const n = nat([row({ DIV: div })]);
+    let asked = 0;
+    await applyLive(n, { [div]: [m] }, prev, { now, fetchGoals: async () => { asked++; return { goals: [], cards: [], lineup }; } });
+    return { n, asked, g: game(n) };
+  };
+  // Match à 22 h à Bruxelles (21 h UTC).
+  const early = await run('2026-12-16T19:30:00.000Z', line);
+  assert.deepEqual([early.asked, early.g.lineup], [0, undefined]);
+  const before = await run('2026-12-16T20:00:00.000Z', line);
+  assert.deepEqual([before.asked, before.g.lineup, before.g.status, before.g.hs], [1, line, 'prevu', null]);
+  // Feuille vide ensuite : gardée. Feuille modifiée : la nouvelle.
+  assert.deepEqual((await run('2026-12-16T20:30:00.000Z', [], before.n)).g.lineup, line);
+  assert.deepEqual((await run('2026-12-16T20:30:00.000Z', [...line, [0, 'C. Trois', 3]], before.n)).g.lineup.length, 3);
+  // Rien d'encodé : rien de publié. U21 : pas demandé.
+  assert.equal((await run('2026-12-16T20:30:00.000Z', [])).g.lineup, undefined);
+  assert.equal((await run('2026-12-16T20:30:00.000Z', line, null, 'U21/1')).asked, 0);
+});

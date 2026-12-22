@@ -6,11 +6,13 @@
  *    → relevé si les données ont plus de 12 min entre 20 h et minuit (passage toutes les 15 min), 25 min sinon ;
  *  - un match d'il y a 5 à 36 h n'a toujours pas de score (la LFFS l'encode souvent le lendemain),
  *    entre 8 h et 23 h → relevé si les données ont plus de 2 h ;
+ *  - un match de D1 ou D2 seniors commence dans moins de 75 min (ou vient de commencer) et la composition
+ *    des deux équipes n'est pas connue → relevé si les données ont plus de 12 min ;
  *  - sinon → seulement si les données ont plus de 14 h (calendrier, classements, rattrapage).
  * Heures de Bruxelles (les matchs sont publiés en heure locale).
  */
 
-import { CATCHUP_THRESHOLD, missingGoals } from './bfl.mjs';
+import { CATCHUP_THRESHOLD, LINEUP_BEFORE, bothLineups, isLineupSerie, missingGoals } from './bfl.mjs';
 
 /** Date et heure de Bruxelles d'un instant : { date: 'AAAA-MM-JJ', minutes: minutes depuis minuit }. */
 export function brussels(at) {
@@ -39,11 +41,13 @@ export function decide(data, now = new Date()) {
   const age = data?.updatedAt ? Math.floor((now.getTime() - Date.parse(data.updatedAt)) / 60000) : Infinity;
   let recent = 0;
   let old = 0;
+  let lineups = 0;
   for (const p of data?.provinces ?? []) {
     for (const s of p.series ?? []) {
       for (const g of s.games ?? []) {
         if (!waiting(g)) continue;
         const since = minutesSinceKickoff(g, now);
+        if (p.id === 'nat' && since != null && since >= -LINEUP_BEFORE && since < 15 && isLineupSerie(s) && !bothLineups(g)) lineups++;
         if (since == null || since < 60) continue;
         if (since < 300) recent++;
         else if (since < 36 * 60) old++;
@@ -52,6 +56,7 @@ export function decide(data, now = new Date()) {
   }
   const hour = Math.floor(brussels(now).minutes / 60);
   let need = recent > 0 ? (hour >= 20 ? 12 : 25) : old > 0 && hour >= 8 && hour < 23 ? 120 : 840;
+  if (lineups > 0) need = Math.min(need, 12);
   // Buts des matchs nationaux à rattraper (src/bfl.mjs) : un passage toutes les 30 min, même la nuit.
   // Même chose pour la Flandre (même site de la RBFA) : chaque province est rattrapée à son tour.
   const live = (data?.provinces ?? []).filter((p) => p.id === 'nat' || p.id === 'vl');
@@ -68,8 +73,9 @@ export function decide(data, now = new Date()) {
   const missingRegion = has('nat') && !has('vl');
   if (missingRegion) need = 0;
   const completeAge = data?.completeAt ? Math.floor((now.getTime() - Date.parse(data.completeAt)) / 60000) : Infinity;
-  const mode = need < 840 && completeAge < 20 * 60 ? 'scores' : 'complet';
-  return { go: age >= need, age, need, recent, old, mode, catchup, missingRegion };
+  // Compositions attendues : relevé court, le relevé complet (plus de 30 min) peut attendre la fin de soirée.
+  const mode = need < 840 && completeAge < (lineups > 0 ? 30 : 20) * 60 ? 'scores' : 'complet';
+  return { go: age >= need, age, need, recent, old, lineups, mode, catchup, missingRegion };
 }
 
 /** Matchs terminés (1 à 36 h après le coup d'envoi) sans score, par province lffs.eu : { bbw: Set(ids) }. */
@@ -101,7 +107,7 @@ if (import.meta.url === `file://${process.argv[1]?.replace(/\\/g, '/').replace(/
       /* pas de données publiées : on relève */
     }
     const r = decide(data);
-    console.log(`Données de il y a ${r.age} min · matchs en attente de score : ${r.recent} récents, ${r.old} plus anciens${r.catchup ? ' · rattrapage des fiches nationales (buts, cartons)' : ''} · seuil ${r.need} min → ${r.go ? `relevé ${r.mode}` : 'rien à faire'}`);
+    console.log(`Données de il y a ${r.age} min · matchs en attente de score : ${r.recent} récents, ${r.old} plus anciens · compositions attendues : ${r.lineups}${r.catchup ? ' · rattrapage des fiches nationales (buts, cartons)' : ''} · seuil ${r.need} min → ${r.go ? `relevé ${r.mode}` : 'rien à faire'}`);
     console.log(`go=${r.go}`);
     console.log(`mode=${r.mode}`);
   });

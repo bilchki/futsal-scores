@@ -118,3 +118,15 @@ test('score provisoire (RBFA) : relu comme un score attendu', async () => {
   delete g.prov;
   assert.equal(decide(data, now).recent, 0);
 });
+
+test('compositions D1 / D2 : relevé court avant le match tant qu’elles manquent', () => {
+  const make = (name, game, id = 'nat') => ({ updatedAt: new Date(NOW.getTime() - 13 * 60000).toISOString(), completeAt: new Date(NOW.getTime() - 22 * 3600000).toISOString(), provinces: [{ id, series: [{ name, games: [game] }] }, { id: 'vl', series: [] }] });
+  const soon = g('2026-12-16', '23:15'); // dans 45 min
+  const r = decide(make('Division 2A', soon), NOW);
+  assert.deepEqual([r.go, r.lineups, r.mode], [true, 1, 'scores']);
+  assert.equal(decide(make('Division 1', { ...soon, lineup: [[0, 'A. Un', 1]] }), NOW).go, true); // une seule équipe
+  assert.equal(decide(make('Division 1', { ...soon, lineup: [[0, 'A. Un', 1], [1, 'B. Deux', 2]] }), NOW).go, false);
+  assert.equal(decide(make('Division 1 Dames', soon), NOW).go, false);
+  assert.equal(decide(make('U21 Division 1', soon), NOW).go, false);
+  assert.equal(decide(make('Division 1', g('2026-12-17', '20:00')), NOW).go, false);
+});

@@ -124,6 +124,17 @@ export const CARD_SERIES = new Set(['1', '2A', '2B', 'D1A', 'CUP']);
 /** Même chose, d'après le nom de la série publiée (pour les données déjà publiées, sans code). */
 const isCardSerie = (s) => /^(division (1|2a|2b|1 dames)|coupe de belgique)$/i.test(String(s?.name ?? '').trim());
 
+/** Compositions lues avant le match : D1, D2A et D2B seniors seulement (codes des fichiers RBFA). */
+export const LINEUP_SERIES = new Set(['1', '2A', '2B']);
+/** Même chose, d'après le nom de la série publiée (sans code). */
+export const isLineupSerie = (s) => /^division (1|2a|2b)$/i.test(String(s?.name ?? '').trim());
+/** On regarde la feuille à partir de ce nombre de minutes avant le coup d'envoi. */
+export const LINEUP_BEFORE = 75;
+/** Fiches lues au plus par passage pour les compositions d'avant-match (une soirée de D1 + D2 : 18 matchs au plus). */
+export const MAX_LINEUPS = 30;
+/** Composition connue pour les deux équipes. */
+export const bothLineups = (g) => [0, 1].every((side) => (g?.lineup ?? []).some((e) => e[0] === side));
+
 /** Matchs nationaux joués (hors forfait) dont on n'a pas encore la fiche (buts, et cartons pour les seniors). */
 export function missingGoals(nat, { goalsOnly = false } = {}) {
   let n = 0;
@@ -412,7 +423,7 @@ const byDate = (a, b) => `${a.date} ${a.time ?? ''}`.localeCompare(`${b.date} ${
 export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, maxDetails = MAX_DETAILS, venues = false } = {}) {
   const prevGames = new Map();
   for (const s of prevNat?.series ?? []) for (const g of s.games ?? []) prevGames.set(g.id, g);
-  const report = { scores: 0, kept: 0, unmatched: 0, pendingRead: 0, goalsRead: 0, goalsKept: 0, cardsRead: 0, scorers: [], cards: [] };
+  const report = { scores: 0, kept: 0, unmatched: 0, pendingRead: 0, lineupsAsked: 0, goalsRead: 0, goalsKept: 0, cardsRead: 0, scorers: [], cards: [] };
   const queue = [];
   const rechecks = [];
   const refills = [];
@@ -528,6 +539,26 @@ export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, m
         }
       } else if (rid.has(g.id) || g.rid) {
         queue.push({ g, id: rid.get(g.id) ?? g.rid, cards: wantCards });
+      }
+    }
+    // Avant le match (D1 et D2 seniors) : composition de la feuille, dès que la RBFA la montre. Relue à chaque
+    // passage jusqu'au match (elle peut changer) ; une feuille vide n'efface jamais une composition connue.
+    if (LINEUP_SERIES.has(code)) {
+      for (const g of games) {
+        if (g.status !== 'prevu' && !(g.status === 'joue' && !Array.isArray(g.goals))) continue;
+        const p = prevGames.get(g.id);
+        if (!g.lineup?.length && p?.lineup?.length && p.date === g.date) g.lineup = p.lineup;
+        const since = now && g.status === 'prevu' ? minutesSinceKickoff(g, new Date(now)) : null;
+        if (since == null || since < -LINEUP_BEFORE || since >= 60 || !g.rid || report.lineupsAsked >= MAX_LINEUPS) continue;
+        report.lineupsAsked++;
+        try {
+          const d = await fetchGoals(g.rid);
+          const lineup = Array.isArray(d) ? [] : (d?.lineup ?? []);
+          if (lineup.length) g.lineup = lineup;
+          console.log(`composition ${code} ${g.date} ${g.time} n° ${g.rid} (${since} min) : ${lineup.filter((e) => e[0] === 0).length} joueur(s) à domicile, ${lineup.filter((e) => e[0] === 1).length} à l'extérieur`);
+        } catch (e) {
+          console.log(`composition ${g.rid} : ${e.message}`);
+        }
       }
     }
     report.rankingAdded = (report.rankingAdded ?? 0) + addToRanking(s, fromLive);
