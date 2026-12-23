@@ -2,6 +2,7 @@
  * Gardien des données : repère les anomalies dans les données publiées
  * (feuilles de match qui ne collent pas au score, buts en double, minutes impossibles, matchs joués sans score).
  * Ne modifie rien : il produit une liste et le texte du ticket GitHub (voir src/guard-cli.mjs).
+ * Le ticket est public : jamais de nom de joueur, ni dans le texte ni dans les clés (un joueur peut demander son retrait).
  * La relecture des feuilles anormales est faite par src/bfl.mjs (RECHECK_DAYS).
  */
 
@@ -54,9 +55,11 @@ export function findAnomalies(data, now = new Date().toISOString()) {
         const seen = new Set();
         for (const [minute, side, name] of g.goals) {
           const k = `${minute}|${side}|${name}`;
-          if (minute != null && seen.has(k)) list.push({ ...base, key: `${p.id}:${g.id}:double:${k}`, kind: 'double', detail: `but de ${name} noté deux fois à la ${minute}e minute` });
+          const pub = `${minute}|${side}`;
+          const club = side === 1 ? base.away : base.home;
+          if (minute != null && seen.has(k)) list.push({ ...base, key: `${p.id}:${g.id}:double:${pub}`, kind: 'double', detail: `un même but de ${club} noté deux fois à la ${minute}e minute` });
           seen.add(k);
-          if (minute != null && (minute < 0 || minute > 50)) list.push({ ...base, key: `${p.id}:${g.id}:minute:${k}`, kind: 'minute', detail: `but de ${name} à la ${minute}e minute` });
+          if (minute != null && (minute < 0 || minute > 50)) list.push({ ...base, key: `${p.id}:${g.id}:minute:${pub}`, kind: 'minute', detail: `un but de ${club} à la ${minute}e minute` });
         }
       }
     }
@@ -72,10 +75,14 @@ const line = (x) => `- **${KIND[x.kind]}** · ${PROVINCE[x.province] ?? x.provin
 
 /** Marqueur caché dans le ticket : clés des anomalies déjà signalées. */
 const MARK = /<!-- gardien:(.*?) -->/s;
+/** Ancienne clé (jusqu'au 22/12/2026) : elle finissait par le nom du buteur. */
+const NAMED = /^(.*:(?:double|minute):-?\d+\|\d)\|.*$/;
 export const keysOf = (body) => {
   const m = MARK.exec(body ?? '');
-  return new Set(m ? m[1].split(',').filter(Boolean) : []);
+  return new Set(m ? m[1].split(',').filter(Boolean).map((k) => k.replace(NAMED, '$1')) : []);
 };
+/** Le ticket contient encore d'anciennes clés avec un nom : il doit être réécrit, même sans rien de nouveau. */
+export const hasNames = (body) => (MARK.exec(body ?? '')?.[1] ?? '').split(',').some((k) => NAMED.test(k));
 
 /** Texte complet du ticket (liste à jour). */
 export function issueBody({ list, incomplete, old }, now) {
@@ -106,7 +113,7 @@ export function plan(found, openIssue, now) {
   const before = keysOf(openIssue.body);
   const fresh = found.list.filter((x) => !before.has(x.key));
   const gone = [...before].filter((k) => !found.list.some((x) => x.key === k)).length;
-  if (!fresh.length && !gone) return { action: 'rien' };
+  if (!fresh.length && !gone && !hasNames(openIssue.body)) return { action: 'rien' };
   const parts = [];
   if (fresh.length) parts.push(`Nouvelles anomalies (${fresh.length}) :`, '', ...fresh.map(line));
   if (gone) parts.push('', `${gone} anomalie(s) réglée(s) depuis le dernier contrôle.`);

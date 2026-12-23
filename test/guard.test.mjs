@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { buildNational } from '../src/rbfa.mjs';
 import { applyLive, sheetMatches, recheckDue } from '../src/bfl.mjs';
-import { findAnomalies, keysOf, plan, sheetCount } from '../src/guard.mjs';
+import { findAnomalies, hasNames, issueBody, keysOf, plan, sheetCount } from '../src/guard.mjs';
 
 const NOW = '2026-12-19T14:00:00.000Z';
 const goals = (h, a) => [...Array(h)].map((_, i) => [i + 1, 0, `H${i}`]).concat([...Array(a)].map((_, i) => [i + 20, 1, `A${i}`]));
@@ -26,10 +26,11 @@ test('anomalies : trop de buts, but en double, match sans score ; incomplètes s
   ]), NOW);
   assert.deepEqual(f.list.map((x) => [x.key, x.kind]), [
     ['nat:7:trop-de-buts', 'trop-de-buts'],
-    ['nat:8:double:5|0|X', 'double'],
+    ['nat:8:double:5|0', 'double'],
     ['nat:10:sans-score', 'sans-score'],
   ]);
   assert.match(f.list[0].detail, /7-9 pour un score de 4-8/);
+  assert.equal(f.list[1].detail, 'un même but de Sint-Niklaas noté deux fois à la 5e minute');
   assert.deepEqual(f.incomplete, { nat: 1 });
   assert.deepEqual(f.old, { nat: 1 });
 });
@@ -48,6 +49,25 @@ test('ticket : créé, commenté seulement pour du nouveau, fermé quand tout es
   const none = findAnomalies(data([g({ goals: goals(4, 8) })]), NOW);
   assert.equal(plan(none, open, NOW).action, 'fermer');
   assert.equal(plan(none, null, NOW).action, 'rien');
+});
+
+test('ticket public : aucun nom de joueur, ni dans le texte ni dans les clés ; un ancien ticket est réécrit sans commentaire', () => {
+  const games = [g({ id: 8, hs: 2, as: 1, goals: [[5, 0, 'K. Exemple'], [5, 0, 'K. Exemple'], [77, 1, 'J. Modele']] })];
+  const found = findAnomalies(data(games), NOW);
+  assert.deepEqual(found.list.map((x) => x.key), ['nat:8:double:5|0', 'nat:8:minute:77|1']);
+  const body = issueBody(found, NOW);
+  assert.doesNotMatch(body, /Exemple|Modele/);
+  assert.match(body, /un but de Oasis à la 77e minute/);
+  // Ticket écrit par l'ancienne version : mêmes anomalies, mais avec les noms dans les clés.
+  const old = { number: 3, body: `- **But noté deux fois** … but de K. Exemple noté deux fois\n\n<!-- gardien:nat:8:double:5|0|K. Exemple,nat:8:minute:77|1|J. Modele -->` };
+  assert.equal(hasNames(old.body), true);
+  assert.deepEqual([...keysOf(old.body)], ['nat:8:double:5|0', 'nat:8:minute:77|1']);
+  const p = plan(found, old, NOW);
+  assert.deepEqual([p.action, p.comment], ['mettre-a-jour', null]);
+  assert.doesNotMatch(p.body, /Exemple|Modele/);
+  // Une fois réécrit : plus rien à faire.
+  assert.equal(hasNames(p.body), false);
+  assert.equal(plan(found, { number: 3, body: p.body }, NOW).action, 'rien');
 });
 
 // Relecture des feuilles qui ne collent pas au score.

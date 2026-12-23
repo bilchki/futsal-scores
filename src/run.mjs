@@ -12,7 +12,7 @@ import path from 'node:path';
 import { scrapeAll } from './scrape.mjs';
 import { FORMAT_VERSION, merge, validate } from './merge.mjs';
 import { buildCalendars } from './agenda.mjs';
-import { detectEvents } from './notify.mjs';
+import { planEvents } from './notify.mjs';
 import { applyGeo, loadGeo } from './geo.mjs';
 import { fetchFlanders, fetchNational } from './rbfa.mjs';
 import { addScorers } from './buteurs.mjs';
@@ -91,14 +91,16 @@ if (problems.length) {
   process.exitCode = 1;
 } else {
   console.log(`Salles placées sur la carte : ${applyGeo(data, loadGeo())}`);
+  // Changements à notifier : envoyés par une étape séparée, après la publication des données.
+  // Entre 0 h 30 et 7 h rien ne part : l'état d'avant la nuit des matchs concernés voyage dans les données (data.hold).
+  const { events, hold } = planEvents(previous, data);
+  if (hold) data.hold = hold;
   fs.writeFileSync(OUT, JSON.stringify(data));
   console.log(`Écrit : ${OUT} (${(fs.statSync(OUT).size / 1024).toFixed(0)} Ko)`);
   writeCalendars(data);
-  // Changements à notifier : envoyés par une étape séparée, après la publication des données.
-  const events = detectEvents(previous, data);
   fs.mkdirSync('notif', { recursive: true });
   fs.writeFileSync('notif/events.json', JSON.stringify(events));
-  console.log(`Notifications à envoyer : ${events.length} événements`);
+  console.log(`Notifications à envoyer : ${events.length} événements${hold ? ` ; ${Object.keys(hold.games).length} match(s) gardé(s) jusqu'à 7 h (heures calmes)` : ''}`);
 }
 
 /** Un agenda .ics par équipe, à côté de donnees.json (dossier agenda/). */

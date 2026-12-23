@@ -33,6 +33,17 @@ export function minutesSinceKickoff(g, now) {
   return days * 1440 + b.minutes - (h * 60 + m);
 }
 
+/**
+ * Heures calmes des notifications (heure de Bruxelles) : rien ne part entre 0 h 30 et 7 h.
+ * Les changements de la nuit attendent dans les données (data.hold, voir planEvents dans src/notify.mjs).
+ */
+export const QUIET_FROM = 30;
+export const QUIET_UNTIL = 7 * 60;
+export const isQuiet = (now = new Date()) => {
+  const m = brussels(now).minutes;
+  return m >= QUIET_FROM && m < QUIET_UNTIL;
+};
+
 // Score provisoire (site RBFA, match pas encore marqué « terminé ») : traité comme un score attendu,
 // pour être relu aux passages suivants et corrigé s'il change.
 export const waiting = (g) => g.prov === 1 || ((g.status === 'prevu' || g.status === 'a-confirmer') && g.hs == null && g.as == null);
@@ -65,6 +76,9 @@ export function decide(data, now = new Date()) {
   // Buts manquants : toutes les 30 min (étalé). Seulement des cartons à relire (fiches déjà lues pour
   // les buts, rattrapage unique de décembre 2026) : à chaque passage de 15 min (seuil 12 min).
   if (catchup) need = Math.min(need, missing({ goalsOnly: true }) > CATCHUP_THRESHOLD ? 30 : 12);
+  // Notifications gardées pendant la nuit : un passage dès 7 h pour les envoyer.
+  const held = Object.keys(data?.hold?.games ?? {}).length;
+  if (held > 0 && !isQuiet(now)) need = 0;
   // Relevé « scores » (quelques pages) quand des matchs attendent leur score ; relevé complet
   // (toutes les séries, classements, calendrier) au moins une fois toutes les 20 h.
   // Flandre ajoutée au robot mais pas encore dans les données publiées : passage tout de suite.
@@ -75,7 +89,7 @@ export function decide(data, now = new Date()) {
   const completeAge = data?.completeAt ? Math.floor((now.getTime() - Date.parse(data.completeAt)) / 60000) : Infinity;
   // Compositions attendues : relevé court, le relevé complet (plus de 30 min) peut attendre la fin de soirée.
   const mode = need < 840 && completeAge < (lineups > 0 ? 30 : 20) * 60 ? 'scores' : 'complet';
-  return { go: age >= need, age, need, recent, old, lineups, mode, catchup, missingRegion };
+  return { go: age >= need, age, need, recent, old, lineups, mode, catchup, missingRegion, held };
 }
 
 /** Matchs terminés (1 à 36 h après le coup d'envoi) sans score, par province lffs.eu : { bbw: Set(ids) }. */
@@ -108,6 +122,7 @@ if (import.meta.url === `file://${process.argv[1]?.replace(/\\/g, '/').replace(/
     }
     const r = decide(data);
     console.log(`Données de il y a ${r.age} min · matchs en attente de score : ${r.recent} récents, ${r.old} plus anciens · compositions attendues : ${r.lineups}${r.catchup ? ' · rattrapage des fiches nationales (buts, cartons)' : ''} · seuil ${r.need} min → ${r.go ? `relevé ${r.mode}` : 'rien à faire'}`);
+    if (r.held) console.log(`Notifications gardées cette nuit : ${r.held} match(s)`);
     console.log(`go=${r.go}`);
     console.log(`mode=${r.mode}`);
   });

@@ -174,3 +174,72 @@ test('rappel : 6 h avant le match, jamais avant 9 h, une seule fois, jamais la n
   // Sans heure du relevé précédent : pas de rappel (pas de doublon possible).
   assert.deepEqual(kinds(null, '2026-12-12T13:40:00Z', g), []);
 });
+
+const provisional = (d, ...ids) => {
+  for (const g of d.provinces[0].series[0].games) if (ids.includes(g.id)) g.prov = 1;
+  return d;
+};
+
+test('score provisoire : pas de « résultat » avant le score définitif, puis les corrections', () => {
+  const now = new Date('2027-01-16T21:40:00Z'); // 22h40 à Bruxelles
+  const others = (fix = {}) => [
+    G(2, { date: '2027-01-09', status: 'joue', homeScore: 2, awayScore: 2, ...fix[2] }),
+    G(3, { date: '2026-10-01', status: 'joue', homeScore: 1, awayScore: 0, ...fix[3] }),
+  ];
+  const d0 = data([G(1, { date: '2027-01-16' }), ...others()]);
+  // Score provisoire (feuille pas clôturée sur le site) : rien. Il change encore : toujours rien.
+  const d1 = provisional(data([G(1, { date: '2027-01-16', status: 'joue', homeScore: 3, awayScore: 2 }), ...others()]), 1);
+  assert.deepEqual(detectEvents(d0, d1, now), []);
+  const d2 = provisional(data([G(1, { date: '2027-01-16', status: 'joue', homeScore: 4, awayScore: 2 }), ...others()]), 1);
+  assert.deepEqual(detectEvents(d1, d2, now), []);
+  // Définitif : un seul résultat, avec le bon score.
+  const d3 = data([G(1, { date: '2027-01-16', status: 'joue', homeScore: 4, awayScore: 2 }), ...others()]);
+  assert.deepEqual(detectEvents(d2, d3, now).map((e) => [e.kind, e.title, e.body]), [['resultat', 'Alpha 4–2 Beta', 'Résultat · Provinciale 1']]);
+  // Score définitif corrigé plus tard : « Score corrigé », dans les deux langues. Match de plus de 60 jours : rien.
+  const d4 = data([G(1, { date: '2027-01-16', status: 'joue', homeScore: 4, awayScore: 2 }), ...others({ 2: { status: 'forfait', homeScore: 5, awayScore: 0 }, 3: { homeScore: 3 } })]);
+  const fix = detectEvents(d3, d4, now);
+  assert.deepEqual(fix.map((e) => [e.gameId, e.kind, e.title, e.body]), [[2, 'resultat', 'Alpha 5–0 Beta', 'Score corrigé (avant : 2–2) · Forfait · Provinciale 1']]);
+  assert.equal(fix[0].tr.nl.body, 'Score aangepast (eerst : 2–2) · Forfait · Provinciale 1');
+  // Ancienne règle : un score provisoire d'avant le 23/12/2026 est déjà parti comme résultat, pas de deuxième envoi.
+  const old = (p) => (p ? provisional : (x) => x)(data([G(1, { date: '2026-12-20', status: 'joue', homeScore: 3, awayScore: 2 })]), 1);
+  assert.deepEqual(detectEvents(old(true), old(false), now), []);
+});
+
+test('heures calmes : rien entre 0 h 30 et 7 h, tout part au premier relevé du matin', async () => {
+  const { planEvents } = await import('../src/notify.mjs');
+  const { decide, isQuiet } = await import('../src/gate.mjs');
+  // Hiver : Bruxelles = UTC + 1. Été : UTC + 2.
+  const quiet = (t) => isQuiet(new Date(t));
+  assert.deepEqual(['2027-01-16T23:29:00Z', '2027-01-16T23:30:00Z', '2027-01-17T05:59:00Z', '2027-01-17T06:00:00Z'].map(quiet), [false, true, true, false]);
+  assert.deepEqual(['2027-06-16T22:29:00Z', '2027-06-16T22:30:00Z', '2027-06-17T04:59:00Z', '2027-06-17T05:00:00Z'].map(quiet), [false, true, true, false]);
+  const at = (t) => new Date(t);
+  const d0 = data([G(1, { date: '2027-01-16' }), G(2, { date: '2027-01-20' }), G(3, { date: '2027-01-21' })], '2027-01-16T23:20:00Z');
+  // 1 h 45 : un score arrive, un match est remis. Rien ne part ; l'état d'avant la nuit est gardé.
+  const d1 = data([G(1, { date: '2027-01-16', status: 'joue', homeScore: 3, awayScore: 2 }), G(2, { date: '2027-01-20', status: 'remis' }), G(3, { date: '2027-01-21' })], '2027-01-17T00:45:00Z');
+  const p1 = planEvents(d0, d1, at('2027-01-17T00:45:00Z'));
+  assert.deepEqual(p1.events, []);
+  assert.deepEqual(p1.hold.games, { 1: { s: 'prevu', d: '2027-01-16', t: '20:30', h: null, a: null, v: 'A' }, 2: { s: 'prevu', d: '2027-01-20', t: '20:30', h: null, a: null, v: 'A' } });
+  d1.hold = p1.hold;
+  // 3 h : le score est corrigé, le match remis reçoit déjà sa nouvelle date. Toujours rien, même état gardé.
+  const night = [G(1, { date: '2027-01-16', status: 'joue', homeScore: 4, awayScore: 2 }), G(2, { date: '2027-01-27', time: '21:00' }), G(3, { date: '2027-01-21' })];
+  const d2 = data(night, '2027-01-17T02:00:00Z');
+  const p2 = planEvents(d1, d2, at('2027-01-17T02:00:00Z'));
+  assert.deepEqual(p2.events, []);
+  assert.deepEqual(p2.hold, p1.hold);
+  d2.hold = p2.hold;
+  // Le robot ne repasse pas exprès pendant la nuit, mais dès 7 h.
+  assert.equal(decide(d2, at('2027-01-17T02:10:00Z')).go, false);
+  const g = decide(d2, at('2027-01-17T06:05:00Z'));
+  assert.deepEqual([g.go, g.held], [true, 2]);
+  // 7 h 05 : une notification par match, avec le dernier état (le bon score, la nouvelle date).
+  const d3 = data(night, '2027-01-17T06:05:00Z');
+  const p3 = planEvents(d2, d3, at('2027-01-17T06:05:00Z'));
+  assert.equal(p3.hold, null);
+  assert.deepEqual(p3.events.map((e) => [e.gameId, e.kind, e.title]), [[1, 'resultat', 'Alpha 4–2 Beta'], [2, 'horaire', "Changement d'horaire"]]);
+  assert.equal(p3.events[1].body, 'Alpha – Beta : maintenant mer. 27/01 à 21h00 (avant : mer. 20/01 à 20h30).');
+  // Relevé suivant : plus rien à dire.
+  assert.deepEqual(planEvents(d3, data(night, '2027-01-17T06:20:00Z'), at('2027-01-17T06:20:00Z')), { events: [], hold: null });
+  // Un changement annulé pendant la nuit : rien au matin.
+  const d4 = data([G(1, { date: '2027-01-16' }), G(2, { date: '2027-01-20' }), G(3, { date: '2027-01-21' })], '2027-01-17T06:05:00Z');
+  assert.deepEqual(planEvents(d2, d4, at('2027-01-17T06:05:00Z')), { events: [], hold: null });
+});
