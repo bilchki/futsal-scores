@@ -281,3 +281,23 @@ test('même salle sous un nouveau code (salle déjà connue reconnue après coup
   assert.deepEqual(detectEvents(prev, next(), MORNING).map((e) => e.kind), ['salle']);
   assert.deepEqual(detectEvents(prev, alias(next(), { 'VL-1': 'JETT' }), MORNING).map((e) => e.kind), ['salle']);
 });
+
+test('championnat suivi : résultats de la série seulement, sans doublon avec une équipe suivie', () => {
+  const events = [
+    { ...ev(1, 'resultat', [10, 20]), series: 77 },
+    { ...ev(2, 'resultat', [30, 40]), series: 77 },
+    { ...ev(3, 'rappel', [30, 40]), series: 77 },
+    { ...ev(4, 'resultat', [50, 60]), series: 88 },
+  ];
+  const subs = [
+    { token: 'S', teams: [], series: [77], prefs: { ...PREFS, rappel: true } },
+    { token: 'B', teams: [10], series: [77], prefs: PREFS },
+    { token: 'O', teams: [], series: [77], prefs: { ...PREFS, resultat: false } },
+    { token: 'A', teams: [50], prefs: PREFS },
+  ];
+  const m = buildMessages(events, subs);
+  assert.deepEqual(m.filter((x) => x.to === 'S').map((x) => x.data.matchId), ['m-1', 'm-2']);
+  assert.deepEqual(m.filter((x) => x.to === 'B').map((x) => x.data.matchId), ['m-1', 'm-2']);
+  assert.equal(m.filter((x) => x.to === 'O').length, 0);
+  assert.deepEqual(m.filter((x) => x.to === 'A').map((x) => x.data.matchId), ['m-4']);
+});

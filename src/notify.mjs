@@ -50,7 +50,7 @@ function index(data) {
   const games = new Map();
   for (const raw of data?.provinces ?? []) {
     expandProvince(raw).series.forEach((s, i) => {
-      s.games.forEach((g, j) => games.set(g.id, { ...g, serie: s.name ?? s.short ?? '', prov: raw.series[i].games[j].prov === 1, guess: raw.series[i].games[j].vh === 1, va: raw.va ?? null }));
+      s.games.forEach((g, j) => games.set(g.id, { ...g, serie: s.name ?? s.short ?? '', serieId: s.id ?? null, prov: raw.series[i].games[j].prov === 1, guess: raw.series[i].games[j].vh === 1, va: raw.va ?? null }));
     });
   }
   return games;
@@ -123,7 +123,8 @@ export function detectEvents(prev, next, now = new Date(), held = null) {
     const tr = Object.fromEntries(LANGS.map((l) => [l, text(WORDS[l])]));
     // Avec les anciens numéros de ces équipes (src/link.mjs) : celui qui en suit un est prévenu aussi.
     const ids = [g.home?.id, g.away?.id].filter((x) => x != null);
-    events.push({ kind, gameId: g.id, teams: [...ids, ...ids.flatMap((id) => also.get(Number(id)) ?? [])], ...tr.fr, tr });
+    // series : la série du match, pour les téléphones qui suivent ce championnat (résultats seulement, voir buildMessages).
+    events.push({ kind, gameId: g.id, teams: [...ids, ...ids.flatMap((id) => also.get(Number(id)) ?? [])], ...(g.serieId != null ? { series: Number(g.serieId) } : {}), ...tr.fr, tr });
   };
   const vs = (g, w) => `${nameIn(g.home, w)} – ${nameIn(g.away, w)}`;
 
@@ -192,14 +193,20 @@ export function planEvents(prev, next, now = new Date()) {
   return { events: [], hold: n ? { since: prev?.hold?.since ?? now.toISOString(), games } : null };
 }
 
-/** Messages Expo pour chaque téléphone abonné (préférences respectées, sans doublon, récapitulatif au-delà de 4). */
+/**
+ * Messages Expo pour chaque téléphone abonné (préférences respectées, sans doublon, récapitulatif au-delà de 4).
+ * Championnat suivi (sub.series) : les résultats de la série seulement, jamais les rappels ni les changements ;
+ * un match d'une équipe suivie dans un championnat suivi ne fait qu'une notification.
+ */
 export function buildMessages(events, subscriptions) {
   const messages = [];
   for (const sub of subscriptions) {
-    const followed = new Set(sub.teams.map(Number));
+    const followed = new Set((sub.teams ?? []).map(Number));
+    const leagues = new Set((sub.series ?? []).map(Number));
     const seen = new Set();
     const mine = events.filter((e) => {
-      if (!sub.prefs?.[e.kind] || !e.teams.some((t) => followed.has(Number(t)))) return false;
+      if (!sub.prefs?.[e.kind]) return false;
+      if (!e.teams.some((t) => followed.has(Number(t))) && !(e.kind === 'resultat' && e.series != null && leagues.has(Number(e.series)))) return false;
       const k = `${e.gameId}:${e.kind}`;
       if (seen.has(k)) return false;
       seen.add(k);

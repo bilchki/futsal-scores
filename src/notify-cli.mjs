@@ -97,8 +97,13 @@ if (!events.length) {
   process.exit(0);
 }
 const teams = [...new Set(events.flatMap((e) => e.teams))];
-const subscriptions = [];
-for (let i = 0; i < teams.length; i += 5000) subscriptions.push(...(await rpc('push_recipients', { p_teams: teams.slice(i, i + 5000) })));
+// Séries des résultats du jour : pour les téléphones qui suivent un championnat (une seule fois par téléphone).
+const series = [...new Set(events.filter((e) => e.kind === 'resultat' && e.series != null).map((e) => e.series))];
+const byToken = new Map();
+for (let i = 0; i < teams.length; i += 5000) {
+  for (const s of await rpc('push_recipients', { p_teams: teams.slice(i, i + 5000), ...(i === 0 && series.length ? { p_series: series } : {}) })) byToken.set(s.token, s);
+}
+const subscriptions = [...byToken.values()];
 const messages = buildMessages(events, subscriptions);
 const r = await sendAll(messages, { accessToken: EXPO_ACCESS_TOKEN, experience });
 if (r.invalid.length) await rpc('push_remove_tokens', { p_tokens: r.invalid });
