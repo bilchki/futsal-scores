@@ -253,3 +253,17 @@ test('première salle d’un match (il n’en avait pas) : aucune notification',
   // Une vraie salle qui change reste annoncée.
   assert.deepEqual(detectEvents(next, data([G(1, { date: '2026-12-19', venue: V('D', 'Hall D', 'Uccle') }), G(2, { date: '2026-12-26', venue: V('C', 'Hall C', 'Mons') })]), MORNING).map((e) => `${e.gameId}:${e.kind}`), ['1:salle']);
 });
+
+test('salle habituelle seulement supposée : pas d’annonce tant que la fiche du match ne l’a pas confirmée', () => {
+  const guess = (d) => {
+    d.provinces[0].series[0].games[0].vh = 1;
+    return d;
+  };
+  const prev = guess(data([G(1, { date: '2026-12-26' })])); // salle A, supposée (salle habituelle de l'équipe)
+  // La salle habituelle de l'équipe change : la supposition change, rien n'est annoncé.
+  assert.deepEqual(detectEvents(prev, guess(data([G(1, { date: '2026-12-26', venue: V('B', 'Hall B', 'Uccle') })])), MORNING), []);
+  // La fiche du match confirme la salle supposée : rien.
+  assert.deepEqual(detectEvents(prev, data([G(1, { date: '2026-12-26' })]), MORNING), []);
+  // La fiche du match donne une autre salle : annoncée.
+  assert.deepEqual(detectEvents(prev, data([G(1, { date: '2026-12-26', venue: V('B', 'Hall B', 'Uccle') })]), MORNING).map((e) => e.kind), ['salle']);
+});

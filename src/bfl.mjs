@@ -157,7 +157,7 @@ export function recheckDue(date, last, today, code) {
 export const MAX_RECHECKS = 30;
 /** Salles des matchs à venir, lues sur la fiche officielle du match : au plus ce nombre de fiches par passage. */
 export const MAX_VENUE_LOOKUPS = 40;
-/** Premier remplissage (plus de MAX_VENUE_LOOKUPS matchs dont la fiche n'a jamais été lue pour la salle) :
+/** Premier remplissage (plus de MAX_VENUE_LOOKUPS fiches jamais lues à lire, une par équipe sans salle) :
  * plus de fiches par passage, toujours une requête par seconde. */
 export const MAX_VENUE_CATCHUP = 150;
 /** Une salle déjà lue est relue quand le match approche (dans les VENUE_SOON jours), si la lecture date de plus de VENUE_STALE jours. */
@@ -166,32 +166,108 @@ export const VENUE_STALE = 7;
 /** Salle seulement supposée (salle habituelle de l'équipe) : vérifiée sur la fiche dans les VENUE_GUESS jours avant le match. */
 export const VENUE_GUESS = 21;
 
+/** Salle habituelle d'une équipe : d'après ses USUAL_LAST derniers matchs à domicile dont la salle a été lue sur la fiche. */
+export const USUAL_LAST = 3;
+/** Équipe qui reçoit, pour sa salle habituelle : série + nom (en Flandre le nom seul : une même équipe y a un id par phase). */
+const homeKey = (prov, s, g) => {
+  const name = String(prov?.teams?.[g.home]?.name ?? g.home).toLowerCase();
+  return prov?.id === 'vl' ? name : `${s.id}|${name}`;
+};
+
+/**
+ * Salle habituelle de chaque équipe qui reçoit : Map(équipe → code de la salle).
+ * Sources : ses matchs à domicile dont la salle a été lue sur la fiche officielle (g.vs), jamais une salle seulement
+ * supposée (g.vh). Parmi les USUAL_LAST plus récents, la salle la plus fréquente ; à égalité, celle du match le plus
+ * ancien : un seul match déplacé ne change pas la salle habituelle.
+ */
+export function usualHalls(prov) {
+  const read = new Map();
+  for (const s of prov?.series ?? []) {
+    for (const g of s.games ?? []) {
+      if (!g.venue || !g.vs || g.vh || !prov.venues?.[g.venue]) continue;
+      const k = homeKey(prov, s, g);
+      if (!read.has(k)) read.set(k, []);
+      read.get(k).push([`${g.date ?? ''} ${g.time ?? ''}`, g.venue]);
+    }
+  }
+  const out = new Map();
+  for (const [k, list] of read) {
+    const last = list.sort((a, b) => b[0].localeCompare(a[0])).slice(0, USUAL_LAST);
+    const count = new Map();
+    for (const [, v] of last) count.set(v, (count.get(v) ?? 0) + 1);
+    let best = null;
+    for (const [, v] of last.reverse()) if (best === null || count.get(v) > count.get(best)) best = v;
+    out.set(k, best);
+  }
+  return out;
+}
+
+/**
+ * Chaque équipe a sa salle habituelle (usualHalls) : ses matchs à domicile sans salle la reçoivent, avec g.vh = 1
+ * (salle supposée : vérifiée sur la fiche du match dans les VENUE_GUESS jours avant). Rien n'est gardé d'un passage
+ * à l'autre : c'est recalculé à chaque passage. Un match dont la fiche a été lue (g.vs) ou qui a déjà une salle
+ * n'est jamais touché. Renvoie le nombre de matchs complétés.
+ */
+export function spreadUsualHalls(nat) {
+  const usual = usualHalls(nat);
+  let n = 0;
+  for (const s of nat.series ?? []) {
+    for (const g of s.games ?? []) {
+      if (g.venue || g.vs) continue;
+      const code = usual.get(homeKey(nat, s, g));
+      if (!code) continue;
+      g.venue = code;
+      g.vh = 1;
+      n++;
+    }
+  }
+  return n;
+}
+
 /**
  * Matchs à venir dont il faut lire la salle sur la fiche officielle.
- * Ordre : d'abord les matchs des VENUE_GUESS prochains jours, toutes séries ; puis les seniors D1 et D2 ;
- * puis les dames et la coupe ; puis les jeunes. Dans chaque groupe, les plus proches d'abord.
- * g.vs = jour de la dernière lecture de la fiche pour la salle (publié, comme g.gk).
+ *  - Équipe sans salle habituelle : une seule fiche, celle de son match à domicile le plus proche ; ses autres
+ *    matchs recevront la même salle (spreadUsualHalls, spreadHomeVenues).
+ *  - Match des VENUE_GUESS prochains jours : sa propre fiche (la salle habituelle n'est qu'une supposition).
+ *  - Fiche déjà lue (g.vs = jour de la lecture, publié comme g.gk) : relue quand le match approche.
  * Une salle sans g.vs qui ne vient pas d'une fiche (liste tenue à la main, codes NAT-… ou lffs.eu) n'est jamais touchée.
+ * Ordre : les matchs proches et les relectures, puis les seniors D1 et D2, puis les dames et la coupe, puis les
+ * jeunes ; dans chaque groupe, les plus proches d'abord. prevNat : province déjà publiée (équipes qui ont déjà une salle).
  */
-export function venueLookupsDue(nat, today) {
+export function venueLookupsDue(nat, today, prevNat = null) {
+  const known = new Set(usualHalls(nat).keys());
+  for (const s of prevNat?.series ?? []) for (const g of s.games ?? []) if (g.venue) known.add(homeKey(prevNat, s, g));
   const due = [];
   const rank = new Map();
+  const add = (g, r) => {
+    due.push(g);
+    rank.set(g, r);
+  };
+  const near = new Set();
+  const first = new Map();
   for (const s of nat.series ?? []) {
     const later = isLineupSerie(s) ? 1 : isCardSerie(s) ? 2 : 3;
     for (const g of s.games ?? []) {
       if (g.status !== 'prevu' || !g.rid || !g.date || !today || g.date < today) continue;
       const days = dayDiff(g.date, today);
-      let read = false;
       if (g.vs) {
         // Fiche déjà lue : relue quand le match approche (tous les 2 jours si elle ne donnait pas de salle).
-        read = days <= VENUE_SOON && dayDiff(g.vs, today) >= (g.venue ? VENUE_STALE : 2);
-      } else if (!g.venue) read = true;
-      else read = String(g.venue).startsWith('VL-') && days <= VENUE_GUESS;
-      if (!read) continue;
-      due.push(g);
-      rank.set(g, days <= VENUE_GUESS ? 0 : later);
+        if (days <= VENUE_SOON && dayDiff(g.vs, today) >= (g.venue ? VENUE_STALE : 2)) add(g, 0);
+        continue;
+      }
+      if (g.venue && !String(g.venue).startsWith('VL-')) continue;
+      const k = homeKey(nat, s, g);
+      if (days <= VENUE_GUESS) {
+        add(g, 0);
+        near.add(k);
+      } else if (!g.venue && !known.has(k)) {
+        const f = first.get(k);
+        if (!f || byDate(g, f[0]) < 0) first.set(k, [g, later]);
+      }
     }
   }
+  // Équipe sans salle : son match le plus proche, sauf si un de ses matchs proches est déjà à lire.
+  for (const [k, [g, r]] of first) if (!near.has(k)) add(g, r);
   return due.sort((a, b) => rank.get(a) - rank.get(b) || byDate(a, b));
 }
 /** Au-delà de ce nombre de matchs joués sans buts, on est en rattrapage (voir aussi src/gate.mjs). */
@@ -592,7 +668,7 @@ export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, m
       // Salle déjà lue sur la fiche officielle : gardée, avec le jour de sa lecture.
       if (venues && p?.vs && !g.venue) {
         g.vs = p.vs;
-        if (p.venue && prevNat?.venues?.[p.venue]) {
+        if (p.venue && !p.vh && prevNat?.venues?.[p.venue]) {
           g.venue = p.venue;
           nat.venues[p.venue] ??= { name: prevNat.venues[p.venue].name, city: prevNat.venues[p.venue].city };
         }
@@ -675,6 +751,9 @@ export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, m
       if (v) {
         nat.venues[v.code] ??= v.venue;
         g.venue = v.code;
+        // Lue sur la fiche : gardée au passage suivant, et source de la salle habituelle de l'équipe.
+        const day = String(now ?? '').slice(0, 10);
+        if (day) g.vs = day;
       }
       if (recheck) {
         // Relecture : on prend la feuille actuelle de la RBFA (corrigée ou non), une fois par jour.
@@ -718,8 +797,8 @@ export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, m
   report.venuesWaiting = 0;
   if (venues && venueLookups > 0 && !report.error) {
     const today = String(now ?? '').slice(0, 10);
-    const due = venueLookupsDue(nat, today);
-    // Premier remplissage : beaucoup de fiches jamais lues pour la salle → plus de fiches à ce passage.
+    const due = venueLookupsDue(nat, today, prevNat);
+    // Premier remplissage : beaucoup de fiches jamais lues (une par équipe sans salle) → plus de fiches à ce passage.
     const fresh = due.filter((g) => !g.vs && !g.venue).length;
     const max = fresh > venueLookups ? Math.max(venueLookups, venueCatchup) : venueLookups;
     report.venuesWaiting = Math.max(0, due.length - max);

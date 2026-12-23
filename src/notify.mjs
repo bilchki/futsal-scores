@@ -50,7 +50,7 @@ function index(data) {
   const games = new Map();
   for (const raw of data?.provinces ?? []) {
     expandProvince(raw).series.forEach((s, i) => {
-      s.games.forEach((g, j) => games.set(g.id, { ...g, serie: s.name ?? s.short ?? '', prov: raw.series[i].games[j].prov === 1 }));
+      s.games.forEach((g, j) => games.set(g.id, { ...g, serie: s.name ?? s.short ?? '', prov: raw.series[i].games[j].prov === 1, guess: raw.series[i].games[j].vh === 1 }));
     });
   }
   return games;
@@ -156,7 +156,8 @@ export function detectEvents(prev, next, now = new Date(), held = null) {
       } else if (upcoming && o.date && (o.date !== g.date || (o.time && g.time && o.time !== g.time))) {
         push('horaire', g, (w) => ({ title: w.timeChange, body: `${vs(g, w)} : ${w.now} ${when(g, w)} (${w.before} : ${when(o, w)}).` }));
       }
-      if (upcoming && o.venue?.short && g.venue?.short && o.venue.short !== g.venue.short) {
+      // Salle seulement supposée (salle habituelle de l'équipe, g.vh) : pas d'annonce tant que la fiche du match ne l'a pas confirmée.
+      if (upcoming && o.venue?.short && g.venue?.short && o.venue.short !== g.venue.short && !g.guess) {
         push('salle', g, (w) => ({ title: w.venueChange, body: `${vs(g, w)} (${when(g, w)}) : ${[g.venue.name, g.venue.city].filter(Boolean).join(', ')}.` }));
       }
     }
