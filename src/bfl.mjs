@@ -157,6 +157,9 @@ export function recheckDue(date, last, today, code) {
 export const MAX_RECHECKS = 30;
 /** Salles des matchs à venir, lues sur la fiche officielle du match : au plus ce nombre de fiches par passage. */
 export const MAX_VENUE_LOOKUPS = 40;
+/** Premier remplissage (plus de MAX_VENUE_LOOKUPS matchs dont la fiche n'a jamais été lue pour la salle) :
+ * plus de fiches par passage, toujours une requête par seconde. */
+export const MAX_VENUE_CATCHUP = 150;
 /** Une salle déjà lue est relue quand le match approche (dans les VENUE_SOON jours), si la lecture date de plus de VENUE_STALE jours. */
 export const VENUE_SOON = 10;
 export const VENUE_STALE = 7;
@@ -164,24 +167,32 @@ export const VENUE_STALE = 7;
 export const VENUE_GUESS = 21;
 
 /**
- * Matchs à venir dont il faut lire la salle sur la fiche officielle, les plus proches d'abord.
+ * Matchs à venir dont il faut lire la salle sur la fiche officielle.
+ * Ordre : d'abord les matchs des VENUE_GUESS prochains jours, toutes séries ; puis les seniors D1 et D2 ;
+ * puis les dames et la coupe ; puis les jeunes. Dans chaque groupe, les plus proches d'abord.
  * g.vs = jour de la dernière lecture de la fiche pour la salle (publié, comme g.gk).
  * Une salle sans g.vs qui ne vient pas d'une fiche (liste tenue à la main, codes NAT-… ou lffs.eu) n'est jamais touchée.
  */
 export function venueLookupsDue(nat, today) {
   const due = [];
+  const rank = new Map();
   for (const s of nat.series ?? []) {
+    const later = isLineupSerie(s) ? 1 : isCardSerie(s) ? 2 : 3;
     for (const g of s.games ?? []) {
       if (g.status !== 'prevu' || !g.rid || !g.date || !today || g.date < today) continue;
       const days = dayDiff(g.date, today);
+      let read = false;
       if (g.vs) {
         // Fiche déjà lue : relue quand le match approche (tous les 2 jours si elle ne donnait pas de salle).
-        if (days <= VENUE_SOON && dayDiff(g.vs, today) >= (g.venue ? VENUE_STALE : 2)) due.push(g);
-      } else if (!g.venue) due.push(g);
-      else if (String(g.venue).startsWith('VL-') && days <= VENUE_GUESS) due.push(g);
+        read = days <= VENUE_SOON && dayDiff(g.vs, today) >= (g.venue ? VENUE_STALE : 2);
+      } else if (!g.venue) read = true;
+      else read = String(g.venue).startsWith('VL-') && days <= VENUE_GUESS;
+      if (!read) continue;
+      due.push(g);
+      rank.set(g, days <= VENUE_GUESS ? 0 : later);
     }
   }
-  return due.sort(byDate);
+  return due.sort((a, b) => rank.get(a) - rank.get(b) || byDate(a, b));
 }
 /** Au-delà de ce nombre de matchs joués sans buts, on est en rattrapage (voir aussi src/gate.mjs). */
 export const CATCHUP_THRESHOLD = 20;
@@ -488,7 +499,7 @@ export function keepPreviousRanking(s, prev) {
 
 const byDate = (a, b) => `${a.date} ${a.time ?? ''}`.localeCompare(`${b.date} ${b.time ?? ''}`);
 
-export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, maxDetails = MAX_DETAILS, venues = false, venueLookups = 0, knownVenues = null } = {}) {
+export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, maxDetails = MAX_DETAILS, venues = false, venueLookups = 0, venueCatchup = 0, knownVenues = null } = {}) {
   const prevGames = new Map();
   for (const s of prevNat?.series ?? []) for (const g of s.games ?? []) prevGames.set(g.id, g);
   const report = { scores: 0, kept: 0, unmatched: 0, pendingRead: 0, lineupsAsked: 0, goalsRead: 0, goalsKept: 0, cardsRead: 0, scorers: [], cards: [] };
@@ -701,12 +712,18 @@ export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, m
   }
   report.waiting = Math.max(0, queue.length - maxDetails);
 
-  // Salles des matchs à venir : lues sur la fiche officielle de chaque match, les plus proches d'abord.
+  // Salles des matchs à venir : lues sur la fiche officielle de chaque match (ordre : voir venueLookupsDue).
   report.venuesAsked = 0;
   report.venuesFound = 0;
+  report.venuesWaiting = 0;
   if (venues && venueLookups > 0 && !report.error) {
     const today = String(now ?? '').slice(0, 10);
-    for (const g of venueLookupsDue(nat, today).slice(0, venueLookups)) {
+    const due = venueLookupsDue(nat, today);
+    // Premier remplissage : beaucoup de fiches jamais lues pour la salle → plus de fiches à ce passage.
+    const fresh = due.filter((g) => !g.vs && !g.venue).length;
+    const max = fresh > venueLookups ? Math.max(venueLookups, venueCatchup) : venueLookups;
+    report.venuesWaiting = Math.max(0, due.length - max);
+    for (const g of due.slice(0, max)) {
       try {
         const res = await fetchGoals(g.rid);
         report.venuesAsked++;
@@ -861,7 +878,7 @@ export function seasonWindows(season, now) {
 }
 
 /** Lit le site et complète nat. Ne lève jamais d'erreur : tout problème est écrit dans le journal. */
-export async function addLive(nat, prevNat, season, now, { recentOnly = false, fetchImpl = fetch, ids = BFL_SERIES.ids, cups = ids === BFL_SERIES.ids ? BFL_SERIES.cups : {}, label = 'direct RBFA', venues = false, maxCatchup = MAX_DETAILS_CATCHUP, venueLookups = 0, knownVenues = null } = {}) {
+export async function addLive(nat, prevNat, season, now, { recentOnly = false, fetchImpl = fetch, ids = BFL_SERIES.ids, cups = ids === BFL_SERIES.ids ? BFL_SERIES.cups : {}, label = 'direct RBFA', venues = false, maxCatchup = MAX_DETAILS_CATCHUP, venueLookups = 0, venueCatchup = 0, knownVenues = null } = {}) {
   if (season !== BFL_SERIES.season) {
     // Les numéros des séries changent chaque saison : avec ceux de la saison d'avant, le site renverrait ses anciens matchs.
     // Rien n'est lu (ni scores en direct, ni buts, ni cartons, ni coupe) tant qu'ils ne sont pas relevés ; le gardien le signale.
@@ -954,7 +971,7 @@ export async function addLive(nat, prevNat, season, now, { recentOnly = false, f
   nat.series = nat.series.filter((x) => !(x.kind === 'coupe' && cupCodes.has(seriesCode(nat, x)) && !x.games.length));
   console.log(`${label} : calendrier du site pour ${cal.site.length} série(s)${cal.previous.length ? `, déjà publié pour ${cal.previous.join(', ')}` : ''}${cal.files.length ? `, fichiers pour ${cal.files.join(', ')}` : ''}`);
   try {
-    const r = await applyLive(nat, live, prevNat, { fetchGoals, now, season, maxDetails: catchup ? maxCatchup : MAX_DETAILS, venues, venueLookups, knownVenues });
+    const r = await applyLive(nat, live, prevNat, { fetchGoals, now, season, maxDetails: catchup ? maxCatchup : MAX_DETAILS, venues, venueLookups, venueCatchup, knownVenues });
     // Classements du site (à jour) à la place de ceux des fichiers.
     const done = [];
     for (const s of nat.series) {
@@ -983,7 +1000,7 @@ export async function addLive(nat, prevNat, season, now, { recentOnly = false, f
       `${label} : ${r.scores} score(s) en avance sur les fichiers${r.changed ? ` (dont ${r.changed} corrigé(s))` : ""}, ${r.kept} gardé(s) du passage précédent, ` +
         `${r.unmatched} match(s) non reconnu(s) ; fiches lues ${r.goalsRead}, gardées ${r.goalsKept}, en attente ${r.waiting}` +
         ` ; gardien : ${r.rechecked} feuille(s) relue(s), ${r.fixed} corrigée(s)` +
-        `${r.venuesAsked ? ` ; salles : ${r.venuesFound} lue(s) sur ${r.venuesAsked} fiche(s) de matchs à venir` : ''}` +
+        `${r.venuesAsked ? ` ; salles : ${r.venuesFound} lue(s) sur ${r.venuesAsked} fiche(s) de matchs à venir${r.venuesWaiting ? `, ${r.venuesWaiting} en attente` : ''}` : ''}` +
         `${r.error ? ` (arrêt : ${r.error})` : ''} ; buteurs : ${r.scorers.join(', ') || 'aucune série complète'}` +
         ` ; cartons : ${r.cards.join(', ') || 'aucune série complète'} (${r.cardsRead} fiche(s) relue(s) pour eux)`,
     );

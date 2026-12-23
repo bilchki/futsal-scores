@@ -99,3 +99,36 @@ test('salle habituelle : une salle lue sur la fiche d’un match à venir sert a
   assert.equal(spreadHomeVenues(nat, null), 1);
   assert.equal(g2.venue, 'VL-X');
 });
+
+test('salles à lire : matchs proches d’abord, puis la D2, puis dames et coupe, puis les jeunes', () => {
+  const g = (o) => ({ status: 'prevu', rid: '1', date: '2027-03-01', time: '20:00', venue: null, ...o });
+  const nat = {
+    series: [
+      { name: 'U17', games: [g({ id: 1 }), g({ id: 2, date: '2026-12-27' })] },
+      { name: 'Division 1 Dames', games: [g({ id: 3, date: '2027-02-01' })] },
+      { name: 'Coupe de Belgique', games: [g({ id: 4, date: '2027-01-20' })] },
+      { name: 'Division 2B', games: [g({ id: 5, date: '2027-04-01' }), g({ id: 6, date: '2027-01-15' })] },
+      { name: 'Division 2A', games: [g({ id: 7, date: '2027-01-15', time: '19:00' }), g({ id: 8, date: '2027-01-10' })] },
+      { name: 'U21 Division 2A', games: [g({ id: 9, date: '2027-01-15' })] },
+    ],
+  };
+  // Le 23/12 : les matchs jusqu'au 13/01 (21 jours) passent d'abord, quelle que soit la série (2 et 8).
+  // Ensuite la D2 (7, 6, 5), puis dames et coupe (4, 3), puis les jeunes (9, 1) ; par date dans chaque groupe.
+  assert.deepEqual(venueLookupsDue(nat, '2026-12-23').map((x) => x.id), [2, 8, 7, 6, 5, 4, 3, 9, 1]);
+});
+
+test('premier remplissage : plus de fiches par passage tant que beaucoup de matchs attendent leur salle', async () => {
+  const rows = [row(), row({ DATE: '03/01/2027', MD: '12', HOME: 'Dendermonde', AWAY: 'Thulin', REGNUMBERHOME: '27699', REGNUMBERAWAY: '27605' }), row({ DATE: '10/01/2027', MD: '13' })];
+  const site = [live(), live({ id: '7546101', startTime: '2027-01-03T20:00:00', homeTeam: team('27699'), awayTeam: team('27605') }), live({ id: '7546102', startTime: '2027-01-10T20:00:00' })];
+  const run = async (opts) => {
+    const nat = buildNational(rows, [], NOW);
+    let asked = 0;
+    const r = await applyLive(nat, { '2A': site }, null, { now: NOW, fetchGoals: async () => { asked++; return sheet({ name: 'Hall omnisports de Thulin', city: 'Thulin' }); }, venues: true, ...opts });
+    return [asked, r.venuesAsked, r.venuesWaiting];
+  };
+  assert.deepEqual(await run({ venueLookups: 2 }), [2, 2, 1]); // rythme normal : 2 fiches, 1 en attente
+  assert.deepEqual(await run({ venueLookups: 2, venueCatchup: 3 }), [3, 3, 0]); // 3 fiches jamais lues, plus que 2 : rattrapage
+  assert.deepEqual(await run({ venueLookups: 2, venueCatchup: 1 }), [2, 2, 1]); // jamais moins que le rythme normal
+  assert.deepEqual(await run({ venueLookups: 3, venueCatchup: 50 }), [3, 3, 0]); // rien en retard : rythme normal
+  assert.deepEqual(await run({ venueLookups: 0, venueCatchup: 50 }), [0, 0, 0]); // passage « scores » : aucune fiche
+});

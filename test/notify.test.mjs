@@ -243,3 +243,13 @@ test('heures calmes : rien entre 0 h 30 et 7 h, tout part au premier relevé du 
   const d4 = data([G(1, { date: '2027-01-16' }), G(2, { date: '2027-01-20' }), G(3, { date: '2027-01-21' })], '2027-01-17T06:05:00Z');
   assert.deepEqual(planEvents(d2, d4, at('2027-01-17T06:05:00Z')), { events: [], hold: null });
 });
+
+test('première salle d’un match (il n’en avait pas) : aucune notification', () => {
+  // Les salles des matchs nationaux arrivent d'un coup (lues sur les fiches officielles) : ce n'est pas un changement.
+  const prev = data([G(1, { date: '2026-12-19', venue: null }), G(2, { date: '2026-12-26', venue: null })]);
+  const next = data([G(1, { date: '2026-12-19', venue: V('B', 'Hall B', 'Uccle') }), G(2, { date: '2026-12-26', venue: V('C', 'Hall C', 'Mons') })]);
+  assert.deepEqual(detectEvents(prev, next, MORNING), []);
+  assert.deepEqual(detectEvents(prev, next, EVENING), []);
+  // Une vraie salle qui change reste annoncée.
+  assert.deepEqual(detectEvents(next, data([G(1, { date: '2026-12-19', venue: V('D', 'Hall D', 'Uccle') }), G(2, { date: '2026-12-26', venue: V('C', 'Hall C', 'Mons') })]), MORNING).map((e) => `${e.gameId}:${e.kind}`), ['1:salle']);
+});

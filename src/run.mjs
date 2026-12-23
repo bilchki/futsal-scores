@@ -16,7 +16,7 @@ import { planEvents } from './notify.mjs';
 import { applyGeo, loadGeo } from './geo.mjs';
 import { fetchFlanders, fetchNational } from './rbfa.mjs';
 import { addScorers } from './buteurs.mjs';
-import { addLive, BFL_SERIES, dropFutureScores, knownHalls, MAX_DETAILS_CATCHUP_VL, MAX_VENUE_LOOKUPS, spreadHomeVenues } from './bfl.mjs';
+import { addLive, BFL_SERIES, dropFutureScores, knownHalls, MAX_DETAILS_CATCHUP_VL, MAX_VENUE_CATCHUP, MAX_VENUE_LOOKUPS, spreadHomeVenues } from './bfl.mjs';
 import { applyLogos, readLogos } from './logos.mjs';
 import { pendingByProvince } from './gate.mjs';
 import { hidePlayers, parseHidden } from './hide.mjs';
@@ -25,8 +25,6 @@ import { keepMatchIds } from './moved.mjs';
 import { dataSeason, provinceSeason } from './season.mjs';
 
 const OUT = process.env.OUT ?? 'public/donnees.json';
-/** Salles des matchs nationaux lues sur les fiches officielles : à partir de ce jour (voir addNational). */
-const NAT_HALLS_FROM = '2026-12-26';
 
 function brusselsNow() {
   const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Brussels', weekday: 'short', hour: '2-digit', hour12: false }).formatToParts(new Date()).map((p) => [p.type, p.value]));
@@ -168,14 +166,12 @@ async function addNational(d, prev) {
     // Scores en direct, buts de chaque match et meilleurs buteurs (site Belgian Futsal League de la RBFA).
     // Avant Futsal Belgium : la D1 n'y est lue que si le direct n'a pas encore tous les buts.
     // Salles : la liste tenue à la main (D1) reste ; pour les autres matchs, la salle est lue sur la fiche officielle
-    // du match (au plus MAX_VENUE_LOOKUPS fiches par passage), sans créer une deuxième fois une salle déjà connue.
+    // du match (au plus MAX_VENUE_LOOKUPS fiches par passage, MAX_VENUE_CATCHUP pendant le premier remplissage),
+    // sans créer une deuxième fois une salle déjà connue.
     const halls = knownHalls([...d.provinces.flatMap((p) => Object.entries(p.venues ?? {})), ...Object.entries(homes.venues ?? {})]);
-    // À partir du 26/12/2026 : le temps que la mise à jour de l'app (qui n'annonce plus « changement de salle »
-    // quand un match reçoit sa première salle) arrive sur les téléphones.
-    const hallsOn = d.updatedAt >= NAT_HALLS_FROM;
     // Saison de la Nationale : celle de ses propres matchs (les provinces ne changent pas toutes de saison le même jour).
     const natSeason = provinceSeason(nat) ?? d.season;
-    await addLive(nat, prevNat, natSeason, d.updatedAt, { recentOnly: scoresOnly, venues: hallsOn, venueLookups: scoresOnly || !hallsOn ? 0 : MAX_VENUE_LOOKUPS, knownVenues: halls });
+    await addLive(nat, prevNat, natSeason, d.updatedAt, { recentOnly: scoresOnly, venues: true, venueLookups: scoresOnly ? 0 : MAX_VENUE_LOOKUPS, venueCatchup: MAX_VENUE_CATCHUP, knownVenues: halls });
     const used = new Set(nat.series.flatMap((s) => s.games.map((g) => g.venue)).filter(Boolean));
     for (const c of Object.keys(nat.venues)) {
       if (!used.has(c)) delete nat.venues[c];
