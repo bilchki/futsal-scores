@@ -267,3 +267,17 @@ test('salle habituelle seulement supposée : pas d’annonce tant que la fiche d
   // La fiche du match donne une autre salle : annoncée.
   assert.deepEqual(detectEvents(prev, data([G(1, { date: '2026-12-26', venue: V('B', 'Hall B', 'Uccle') })]), MORNING).map((e) => e.kind), ['salle']);
 });
+
+test('même salle sous un nouveau code (salle déjà connue reconnue après coup) : aucune annonce', () => {
+  const alias = (d, va) => {
+    d.provinces[0].va = va;
+    return d;
+  };
+  const prev = data([G(1, { date: '2026-12-26', venue: V('VL-1', 'Sporthal Maasmechelen Helix', 'Maasmechelen') })]);
+  const next = () => data([G(1, { date: '2026-12-26', venue: V('NAT-HELX', 'Sporthal De Helix', 'Maasmechelen') })]);
+  // Le robot a réuni les deux codes : ce n'est pas un changement de salle.
+  assert.deepEqual(detectEvents(prev, alias(next(), { 'VL-1': 'NAT-HELX' }), MORNING), []);
+  // Sans cette trace, ou vers une autre salle que celle de la trace : c'est un vrai changement.
+  assert.deepEqual(detectEvents(prev, next(), MORNING).map((e) => e.kind), ['salle']);
+  assert.deepEqual(detectEvents(prev, alias(next(), { 'VL-1': 'JETT' }), MORNING).map((e) => e.kind), ['salle']);
+});

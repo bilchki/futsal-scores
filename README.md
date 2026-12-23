@@ -46,5 +46,7 @@ BROWSER_CHANNEL=msedge ONLY=bbw LIMIT=3 OUT=tmp/test.json npm run update
 ## Positions des salles (carte de l'app)
 
 `data/salles-geo.json` donne la position de chaque salle, recopiée dans `donnees.json` (`venues.<code>.geo` = `[latitude, longitude, précision]`, précision `a` adresse, `s` salle trouvée par son nom, `c` centre de la commune).
-Il est rempli à la main, une fois, avec `node src/geocode.mjs` (seulement les salles qui manquent), grâce à Nominatim d'OpenStreetMap : une requête par seconde au plus, résultats gardés en cache. Le relevé lui-même n'interroge jamais OpenStreetMap.
+Il est rempli à la main, une fois, avec `node src/geocode.mjs` (seulement les salles qui manquent, et celles dont le robot a lu l'adresse depuis), grâce à Nominatim d'OpenStreetMap : une requête par seconde au plus, résultats gardés en cache. Le relevé lui-même n'interroge jamais OpenStreetMap.
+
+Salles de la Nationale et de la Flandre : lues sur la fiche officielle des matchs (site de la RBFA), une fiche par équipe puis la fiche de chaque match quand il approche. Le robot garde aussi l'adresse de la fiche (`venues.<code>.street` = rue et numéro, `.zip` = code postal ; `.ad` = jour où la fiche a été lue sans y trouver d'adresse). Une salle lue sur une fiche mais déjà connue (lffs.eu, `data/salles-nationale.json`) prend le code connu : `va` (par province) garde « ancien code → code gardé », pour que ce changement de code ne soit jamais annoncé comme un changement de salle.
 Positions © les contributeurs d'OpenStreetMap, licence ODbL. Adresses officielles : `data/salles-adresses.json` (liste des salles LFFS 2025-2026).

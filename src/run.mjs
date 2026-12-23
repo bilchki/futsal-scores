@@ -16,7 +16,7 @@ import { planEvents } from './notify.mjs';
 import { applyGeo, loadGeo } from './geo.mjs';
 import { fetchFlanders, fetchNational } from './rbfa.mjs';
 import { addScorers } from './buteurs.mjs';
-import { addLive, BFL_SERIES, dropFutureScores, knownHalls, MAX_DETAILS_CATCHUP_VL, MAX_VENUE_CATCHUP, MAX_VENUE_LOOKUPS, spreadHomeVenues, spreadUsualHalls } from './bfl.mjs';
+import { addLive, BFL_SERIES, dropFutureScores, knownHalls, MAX_DETAILS_CATCHUP_VL, MAX_VENUE_CATCHUP, MAX_VENUE_LOOKUPS, mergeKnownHalls, spreadHomeVenues, spreadUsualHalls } from './bfl.mjs';
 import { applyLogos, readLogos } from './logos.mjs';
 import { pendingByProvince } from './gate.mjs';
 import { hidePlayers, parseHidden } from './hide.mjs';
@@ -132,10 +132,14 @@ async function addFlanders(d, prev) {
     vl = await fetchFlanders(d.updatedAt);
     console.log(`vl: ${vl.series.length} séries, ${vl.series.reduce((n, s) => n + s.games.length, 0)} matchs (Voetbal Vlaanderen)`);
     console.log(`vl: ${keepMatchIds(vl, prevVl)} match(s) déplacé(s) gardent leur numéro`);
-    vl.venues = { ...(prevVl?.venues ?? {}) };
-    // Salles : lues sur la fiche officielle des matchs à venir (pas aux passages « scores », qui doivent rester courts).
-    await addLive(vl, prevVl, provinceSeason(vl) ?? d.season, d.updatedAt, { recentOnly: scoresOnly, ids: BFL_SERIES.vl, label: 'direct Flandre', venues: true, maxCatchup: MAX_DETAILS_CATCHUP_VL, venueLookups: scoresOnly ? 0 : MAX_VENUE_LOOKUPS });
+    vl.venues = Object.fromEntries(Object.entries(prevVl?.venues ?? {}).map(([c, v]) => [c, { ...v }]));
+    // Salles : lues sur la fiche officielle des matchs à venir (pas aux passages « scores », qui doivent rester courts),
+    // avec leur adresse, sans créer une deuxième fois une salle déjà connue (lffs.eu, liste de la Nationale).
+    const halls = knownHalls(knownList(d, prev));
+    await addLive(vl, prevVl, provinceSeason(vl) ?? d.season, d.updatedAt, { recentOnly: scoresOnly, ids: BFL_SERIES.vl, label: 'direct Flandre', venues: true, maxCatchup: MAX_DETAILS_CATCHUP_VL, venueLookups: scoresOnly ? 0 : MAX_VENUE_LOOKUPS, venueCatchup: MAX_VENUE_CATCHUP, knownVenues: halls });
     console.log(`vl: ${spreadHomeVenues(vl, prevVl)} match(s) avec la salle habituelle de l'équipe qui reçoit`);
+    const same = mergeKnownHalls(vl, halls, prevVl);
+    if (same) console.log(`vl: ${same} salle(s) réunie(s) avec une salle déjà connue`);
     const nLogos = applyLogos(vl, readLogos());
     console.log(`vl: ${nLogos} équipe(s) avec le logo de leur club (accord écrit)`);
   } catch (e) {
@@ -146,6 +150,30 @@ async function addFlanders(d, prev) {
   const i = d.provinces.findIndex((p) => p.id === 'nat');
   d.provinces = d.provinces.filter((p) => p.id !== 'vl');
   d.provinces.splice(i + 1, 0, vl);
+}
+
+/**
+ * Salles déjà connues, pour reconnaître celles que les fiches de match nomment : lffs.eu (avec l'adresse officielle
+ * des salles de Bruxelles et du Brabant, data/salles-adresses.json), la liste tenue à la main (data/salles-nationale.json)
+ * et les salles nationales déjà publiées (avec l'adresse lue sur une fiche).
+ */
+function knownList(d, prev) {
+  const read = (f) => JSON.parse(fs.readFileSync(new URL(f, import.meta.url), 'utf8'));
+  const homes = read('../data/salles-nationale.json');
+  const official = read('../data/salles-adresses.json');
+  const norm = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const list = [];
+  for (const p of d.provinces) {
+    if (p.id === 'nat' || p.id === 'vl') continue;
+    for (const [code, v] of Object.entries(p.venues ?? {})) {
+      const a = official[code];
+      // Deux villes portent parfois le même code : l'adresse officielle ne vaut que pour la sienne.
+      const here = a?.street && norm(a.locality) === norm(v.city);
+      list.push([code, here ? { name: v.name, city: v.city, street: `${a.street} ${a.number ?? ''}`.trim(), zip: a.postalCode } : v]);
+    }
+  }
+  const nat = (prev?.provinces ?? []).find((p) => p.id === 'nat');
+  return [...list, ...Object.entries(homes.venues ?? {}), ...Object.entries(nat?.venues ?? {})];
 }
 
 /** Futsal national (RBFA) : ajouté seulement avec NATIONALE=1. En cas d'échec, la version précédente est gardée. */
@@ -162,6 +190,12 @@ async function addNational(d, prev) {
     console.log(`nat: ${nat.series.length} séries, ${nat.series.reduce((n, s) => n + s.games.length, 0)} matchs (RBFA)`);
     // Meilleurs buteurs de la D1 (Futsal Belgium) : un échec garde le classement précédent.
     const prevNat = (prev?.provinces ?? []).find((p) => p.id === 'nat');
+    // Adresse déjà lue sur une fiche de match (ou demande déjà faite, ad) : gardée avec la salle.
+    for (const [c, v] of Object.entries(nat.venues)) {
+      const p = prevNat?.venues?.[c];
+      if (p?.street) Object.assign(v, { street: p.street, ...(p.zip ? { zip: p.zip } : {}) });
+      else if (p?.ad) v.ad = p.ad;
+    }
     console.log(`nat: ${keepMatchIds(nat, prevNat)} match(s) déplacé(s) gardent leur numéro`);
     // Scores en direct, buts de chaque match et meilleurs buteurs (site Belgian Futsal League de la RBFA).
     // Avant Futsal Belgium : la D1 n'y est lue que si le direct n'a pas encore tous les buts.
@@ -169,11 +203,14 @@ async function addNational(d, prev) {
     // d'un seul de leurs matchs à domicile, puis donnée à tous les autres (spreadUsualHalls) ; chaque match est vérifié
     // sur sa propre fiche quand il approche. Au plus MAX_VENUE_LOOKUPS fiches par passage (MAX_VENUE_CATCHUP pendant
     // le premier remplissage), sans créer une deuxième fois une salle déjà connue.
-    const halls = knownHalls([...d.provinces.flatMap((p) => Object.entries(p.venues ?? {})), ...Object.entries(homes.venues ?? {})]);
+    const halls = knownHalls(knownList(d, prev));
     // Saison de la Nationale : celle de ses propres matchs (les provinces ne changent pas toutes de saison le même jour).
     const natSeason = provinceSeason(nat) ?? d.season;
     await addLive(nat, prevNat, natSeason, d.updatedAt, { recentOnly: scoresOnly, venues: true, venueLookups: scoresOnly ? 0 : MAX_VENUE_LOOKUPS, venueCatchup: MAX_VENUE_CATCHUP, knownVenues: halls });
     console.log(`nat: ${spreadUsualHalls(nat)} match(s) avec la salle habituelle de l'équipe qui reçoit`);
+    // Salle lue sur une fiche mais déjà connue sous un autre code (nom écrit autrement, même adresse) : une seule salle.
+    const same = mergeKnownHalls(nat, halls, prevNat);
+    if (same) console.log(`nat: ${same} salle(s) réunie(s) avec une salle déjà connue`);
     const used = new Set(nat.series.flatMap((s) => s.games.map((g) => g.venue)).filter(Boolean));
     for (const c of Object.keys(nat.venues)) {
       if (!used.has(c)) delete nat.venues[c];

@@ -43,15 +43,24 @@ function inCity(hit, city) {
   return c.split(' ').filter((w) => w.length > 2).every((w) => hay.includes(w));
 }
 
-async function locate(code, v) {
+/** « Rue de l'Enseignement 1 » → « 1 Rue de l'Enseignement » (ordre attendu par Nominatim : numéro puis rue). */
+const numberFirst = (street) => {
+  const m = /^(.*\D)[\s,]+(\d+\s?[a-zA-Z]?)$/.exec(String(street ?? '').trim());
+  return m ? `${m[2]} ${m[1].trim()}` : String(street ?? '').trim();
+};
+
+/** addressOnly : salle déjà placée par son nom ou au centre de la commune, qu'on ne replace que par son adresse. */
+async function locate(code, v, addressOnly = false) {
   // Adresse officielle : seulement si elle est bien dans la ville de cette salle (codes partagés par deux villes).
   const wrongCity = shared.has(code) && ADDRESSES[code]?.locality && norm(ADDRESSES[code].locality) !== norm(v.city);
-  const off = wrongCity ? undefined : ADDRESSES[code];
+  // Sinon l'adresse lue par le robot sur la fiche officielle d'un match (venues.<code>.street et .zip).
+  const off = wrongCity ? undefined : (ADDRESSES[code] ?? (v.street ? { street: numberFirst(v.street), postalCode: v.zip, locality: v.city } : undefined));
   if (off?.street) {
     const street = off.number ? `${off.number} ${off.street}` : off.street.replace(/,\s*(\d+\w*)$/, ' $1');
-    const r = await nominatim({ street, postalcode: off.postalCode, city: off.locality, country: 'Belgique' });
+    const r = await nominatim({ street, ...(off.postalCode ? { postalcode: off.postalCode } : {}), city: off.locality, country: 'Belgique' });
     if (r) return { lat: r.lat, lng: r.lng, precision: 'a' };
   }
+  if (addressOnly) return null;
   const city = off?.locality ?? v.city;
   if (v.name && city) {
     const r = await nominatim({ q: `${v.name}, ${city}` });
@@ -67,19 +76,37 @@ async function locate(code, v) {
 const data = SRC.startsWith('http') ? await (await fetch(SRC)).json() : JSON.parse(fs.readFileSync(SRC, 'utf8'));
 const shared = sharedCodes(data);
 const venues = new Map();
-for (const p of data.provinces) for (const [code, v] of Object.entries(p.venues ?? {})) venues.set(geoKey(code, v.city, shared), { code, v });
+for (const p of data.provinces) {
+  for (const [code, v] of Object.entries(p.venues ?? {})) {
+    const key = geoKey(code, v.city, shared);
+    // Une même salle dans deux provinces : on garde la version qui a l'adresse.
+    if (!venues.has(key) || (v.street && !venues.get(key).v.street)) venues.set(key, { code, v });
+  }
+}
 const geo = loadGeo();
-const todo = [...venues].filter(([key]) => !geo[key]);
-console.log(`${venues.size} salles, ${todo.length} à placer`);
-const stats = { a: 0, s: 0, c: 0, none: 0 };
+// À placer : les salles sans position, et celles placées seulement par leur nom ou au centre de la commune dont le
+// robot a lu l'adresse depuis (une seule nouvelle tentative par salle : t = 1 dans le cache).
+const again = (key, v) => !!geo[key] && geo[key].precision !== 'a' && !geo[key].t && !!v.street;
+const todo = [...venues].filter(([key, { v }]) => !geo[key] || again(key, v));
+console.log(`${venues.size} salles, ${todo.length} à placer (dont ${todo.filter(([key, { v }]) => again(key, v)).length} à replacer par leur adresse)`);
+const stats = { a: 0, s: 0, c: 0, none: 0, kept: 0 };
+const save = () => {
+  const sorted = Object.fromEntries(Object.keys(geo).sort().map((k) => [k, geo[k]]));
+  fs.writeFileSync(GEO_FILE, JSON.stringify(sorted).replace(/},"/g, '},\n"') + '\n');
+};
 for (const [key, { code, v }] of todo) {
-  const g = await locate(code, v);
+  const had = geo[key];
+  const g = await locate(code, v, !!had);
   if (g) {
     geo[key] = g;
     stats[g.precision]++;
-    const sorted = Object.fromEntries(Object.keys(geo).sort().map((k) => [k, geo[k]]));
-    fs.writeFileSync(GEO_FILE, JSON.stringify(sorted).replace(/},"/g, '},\n"') + '\n');
+    save();
+  } else if (had) {
+    // Adresse introuvable : la position d'avant reste, et on ne redemande plus.
+    geo[key] = { ...had, t: 1 };
+    stats.kept++;
+    save();
   } else stats.none++;
-  console.log(`${key.padEnd(5)} ${g ? g.precision : '—'}  ${v.name ?? ''}, ${v.city ?? ''}`);
+  console.log(`${key.padEnd(5)} ${g ? g.precision : had ? `${had.precision} (gardée)` : '—'}  ${v.name ?? ''}, ${v.city ?? ''}`);
 }
-console.log(`Terminé : ${stats.a} par adresse, ${stats.s} par nom de salle, ${stats.c} au centre de la commune, ${stats.none} non placées`);
+console.log(`Terminé : ${stats.a} par adresse, ${stats.s} par nom de salle, ${stats.c} au centre de la commune, ${stats.kept} gardées telles quelles, ${stats.none} non placées`);

@@ -94,43 +94,121 @@ export function cupSeries(code, def) {
 const plain = (x) => String(x ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 /** Mots qui ne distinguent pas une salle d'une autre. */
 const GENERIC = new Set(('hall halle salle sporthal sportzaal sportcomplex sportcentrum complexe complex centre center centrum sportif sportive sports sport ' +
-  'omnisports omnisport communal communale gemeentelijke gemeentelijk stedelijke stedelijk de du des la le les het van d l et en').split(' '));
+  'omnisports omnisport communal communale gemeentelijke gemeentelijk stedelijke stedelijk de du des la le les het van d l et en rue').split(' '));
+/** Nom d'une salle tel qu'on le publie : sans l'étiquette « Cmp: » que la fédération met devant certains noms. */
+const hallName = (name) => String(name ?? '').replace(/\s+/g, ' ').trim().replace(/^cmp\s*:\s*/i, '');
+/** Deux mots courants collés par une faute de frappe (« Complexe Sportifla Garenne ») : ignorés comme eux. */
+const glued = (w) => [...GENERIC].some((g) => g.length >= 4 && w.length > g.length && w.startsWith(g) && GENERIC.has(w.slice(g.length)));
+/**
+ * Clé d'une salle : sa commune + les mots qui la distinguent, sans les mots courants ni le nom de la commune
+ * (« Sporthal Maasmechelen Helix » et « Sporthal De Helix », à Maasmechelen : la même salle).
+ */
 const hallKey = (name, city) => {
-  const words = [...new Set(plain(name).split(/[^a-z0-9]+/).filter((w) => w && !GENERIC.has(w)))].sort();
   const town = plain(city).replace(/[^a-z0-9]+/g, ' ').trim();
+  const inTown = new Set(town.split(' '));
+  const all = [...new Set(plain(hallName(name)).split(/[^a-z0-9]+/).filter((w) => w && !GENERIC.has(w) && !glued(w)))].sort();
+  const own = all.filter((w) => !inTown.has(w));
+  const words = own.length ? own : all;
   return words.length && town ? `${town}|${words.join(' ')}` : null;
+};
+const STREET = new Set('rue avenue av chaussee chee boulevard bd bld place pl square dreve allee chemin quai route rte straat laan steenweg stwg weg plein dreef lei baan de du des la le les d l aux au van der den het'.split(' '));
+/** Clé d'une adresse : code postal + numéro + mots de la rue (« @1090|3|comte jette »), ou null si elle est incomplète. */
+const addressKey = (street, zip) => {
+  const tokens = plain(street).split(/[^a-z0-9]+/).filter(Boolean);
+  const number = tokens.find((w) => /^\d/.test(w));
+  const words = [...new Set(tokens.filter((w) => !/^\d/.test(w) && !STREET.has(w)))].sort();
+  const z = String(zip ?? '').trim();
+  return /^\d{4}$/.test(z) && number && words.length ? `@${z}|${number}|${words.join(' ')}` : null;
 };
 
 /**
  * Salles déjà connues (lffs.eu, liste tenue à la main) : pour ne pas créer une deuxième fois la même salle
- * quand le site de la RBFA la nomme. list : [[code, { name, city }], …]. Deux salles au même nom dans la même
- * commune : aucune des deux n'est reprise (dans le doute, on ne fusionne pas).
+ * quand le site de la RBFA la nomme. list : [[code, { name, city, street?, zip? }], …]. Une salle est reconnue
+ * par son nom dans sa commune, sinon par son adresse (code postal, numéro, rue). Deux salles au même nom dans la
+ * même commune, ou à la même adresse : aucune des deux n'est reprise (dans le doute, on ne fusionne pas).
+ * Les salles lues sur une fiche (codes VL-…) ne servent jamais de référence.
  */
 export function knownHalls(list) {
   const index = new Map();
-  for (const [code, v] of list ?? []) {
-    const k = hallKey(v?.name, v?.city);
-    if (!k) continue;
+  const add = (k, code, v) => {
+    if (!k) return;
     const seen = index.get(k);
     index.set(k, seen === undefined || seen?.code === code ? { code, venue: { name: v.name, city: v.city ?? null } } : null);
+  };
+  for (const [code, v] of list ?? []) {
+    if (String(code).startsWith('VL-')) continue;
+    add(hallKey(v?.name, v?.city), code, v);
+    add(addressKey(v?.street, v?.zip), code, v);
   }
   return index;
 }
+const findKnown = (known, name, city, street, zip) => known?.get(hallKey(name, city)) ?? known?.get(addressKey(street, zip)) ?? null;
 
-/** Salle d'une fiche de match : celle déjà connue si c'est la même (known), sinon un code stable VL-… ; { code, venue: { name, city } } ou null. */
+/**
+ * Salle d'une fiche de match : celle déjà connue si c'est la même (known), sinon un code stable VL-… ;
+ * { code, venue: { name, city }, address?: { street, zip? } } ou null. L'adresse est celle de la fiche (rue et numéro, code postal).
+ */
 export function venueOf(location, known = null) {
-  const name = String(location?.name ?? '').replace(/\s+/g, ' ').trim();
-  if (!name) return null;
+  const raw = String(location?.name ?? '').replace(/\s+/g, ' ').trim();
+  if (!raw) return null;
   const city = String(location?.city ?? '').replace(/\s+/g, ' ').trim() || null;
-  const same = known?.get(hallKey(name, city));
-  if (same) return same;
+  const street = String(location?.address ?? '').replace(/\s+/g, ' ').trim();
+  const zip = String(location?.postalCode ?? '').trim();
+  const address = street ? { address: { street, ...(/^\d{4}$/.test(zip) ? { zip } : {}) } } : {};
+  const same = findKnown(known, raw, city, street, zip);
+  if (same) return { ...same, ...address };
+  // Le code vient du nom tel que la fédération l'écrit : il ne change pas quand on nettoie le nom publié.
   let h = 2166136261;
-  const key = `${name}|${city ?? ''}`.toLowerCase();
+  const key = `${raw}|${city ?? ''}`.toLowerCase();
   for (let i = 0; i < key.length; i++) {
     h ^= key.charCodeAt(i);
     h = Math.imul(h, 16777619);
   }
-  return { code: `VL-${(h >>> 0).toString(36).toUpperCase()}`, venue: { name, city } };
+  return { code: `VL-${(h >>> 0).toString(36).toUpperCase()}`, venue: { name: hallName(raw), city }, ...address };
+}
+
+/** Salle gardée d'un passage à l'autre : tout sauf sa position (remise à chaque passage, src/geo.mjs). */
+const hallEntry = (v) => {
+  const { geo, ...keep } = v ?? {};
+  return keep;
+};
+/**
+ * Adresse lue sur une fiche de match : gardée avec la salle (street : rue et numéro, zip : code postal).
+ * Fiche sans adresse : ad = jour de la demande, pour ne pas la redemander à chaque passage.
+ */
+function keepAddress(hall, address, day) {
+  if (!hall) return;
+  if (address?.street) {
+    hall.street = address.street;
+    if (address.zip) hall.zip = address.zip;
+    else delete hall.zip;
+    delete hall.ad;
+  } else if (!hall.street && day) hall.ad = day;
+}
+
+/**
+ * Salles lues sur les fiches (codes VL-…) qui sont en fait une salle déjà connue (lffs.eu, liste tenue à la main) :
+ * leurs matchs passent au code connu et l'adresse lue suit, pour ne pas avoir deux fois la même salle.
+ * prov.va garde « ancien code → code gardé » : ce changement de code n'est pas un changement de salle (src/notify.mjs).
+ * Renvoie le nombre de salles réunies à ce passage.
+ */
+export function mergeKnownHalls(prov, known, prev = null) {
+  const fresh = {};
+  for (const [code, v] of Object.entries(prov?.venues ?? {})) {
+    if (!code.startsWith('VL-')) continue;
+    v.name = hallName(v.name);
+    const same = findKnown(known, v.name, v.city, v.street, v.zip);
+    if (!same || same.code === code) continue;
+    fresh[code] = same.code;
+    const keep = (prov.venues[same.code] ??= { ...same.venue });
+    if (v.street && !keep.street) keepAddress(keep, v);
+    delete prov.venues[code];
+  }
+  const n = Object.keys(fresh).length;
+  if (n) for (const s of prov.series ?? []) for (const g of s.games ?? []) if (g.venue && fresh[g.venue]) g.venue = fresh[g.venue];
+  const va = { ...(prev?.va ?? {}), ...fresh };
+  if (Object.keys(va).length) prov.va = va;
+  return n;
 }
 
 /** Fiches de match lues au plus par passage (une requête par seconde) : 60 en temps normal, 120 en rattrapage
@@ -225,11 +303,37 @@ export function spreadUsualHalls(nat) {
 }
 
 /**
+ * Salles dont on ne connaît pas encore la rue : Map(code de la salle → match à venir dont la fiche la donnera).
+ * Un seul match par salle : de préférence un match dont la salle est sûre (fiche déjà lue, liste tenue à la main),
+ * sinon un match qui devrait s'y jouer (salle habituelle de l'équipe au passage précédent) ; le plus proche d'abord.
+ * Une salle dont la fiche a déjà été demandée sans y trouver d'adresse (ad) n'est pas redemandée.
+ */
+export function addressLookups(nat, today, prevNat = null) {
+  const before = new Map();
+  for (const s of prevNat?.series ?? []) for (const g of s.games ?? []) if (g.venue) before.set(g.id, g.venue);
+  const out = new Map();
+  for (const s of nat?.series ?? []) {
+    for (const g of s.games ?? []) {
+      if (g.status !== 'prevu' || !g.rid || !g.date || !today || g.date < today) continue;
+      const code = g.venue ?? before.get(g.id);
+      const hall = code ? nat.venues?.[code] : null;
+      if (!hall || hall.street || hall.ad) continue;
+      const w = out.get(code);
+      const sure = (x) => (x.venue === code ? 0 : 1);
+      if (!w || sure(g) < sure(w) || (sure(g) === sure(w) && byDate(g, w) < 0)) out.set(code, g);
+    }
+  }
+  return out;
+}
+
+/**
  * Matchs à venir dont il faut lire la salle sur la fiche officielle.
  *  - Équipe sans salle habituelle : une seule fiche, celle de son match à domicile le plus proche ; ses autres
  *    matchs recevront la même salle (spreadUsualHalls, spreadHomeVenues).
  *  - Match des VENUE_GUESS prochains jours : sa propre fiche (la salle habituelle n'est qu'une supposition).
  *  - Fiche déjà lue (g.vs = jour de la lecture, publié comme g.gk) : relue quand le match approche.
+ *  - Salle dont on ne connaît pas encore la rue : une seule fiche, celle du match le plus proche qui s'y joue
+ *    (liste tenue à la main comprise : on n'y prend que l'adresse).
  * Une salle sans g.vs qui ne vient pas d'une fiche (liste tenue à la main, codes NAT-… ou lffs.eu) n'est jamais touchée.
  * Ordre : les matchs proches et les relectures, puis les seniors D1 et D2, puis les dames et la coupe, puis les
  * jeunes ; dans chaque groupe, les plus proches d'abord. prevNat : province déjà publiée (équipes qui ont déjà une salle).
@@ -268,6 +372,8 @@ export function venueLookupsDue(nat, today, prevNat = null) {
   }
   // Équipe sans salle : son match le plus proche, sauf si un de ses matchs proches est déjà à lire.
   for (const [k, [g, r]] of first) if (!near.has(k)) add(g, r);
+  // Salle sans adresse : un match qui s'y joue, s'il n'est pas déjà à lire.
+  for (const g of addressLookups(nat, today, prevNat).values()) if (!rank.has(g)) add(g, 0);
   return due.sort((a, b) => rank.get(a) - rank.get(b) || byDate(a, b));
 }
 /** Au-delà de ce nombre de matchs joués sans buts, on est en rattrapage (voir aussi src/gate.mjs). */
@@ -670,7 +776,7 @@ export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, m
         g.vs = p.vs;
         if (p.venue && !p.vh && prevNat?.venues?.[p.venue]) {
           g.venue = p.venue;
-          nat.venues[p.venue] ??= { name: prevNat.venues[p.venue].name, city: prevNat.venues[p.venue].city };
+          nat.venues[p.venue] ??= hallEntry(prevNat.venues[p.venue]);
         }
       }
       // Score déjà reçu du site au passage précédent : on le garde même si le site ne répond pas cette fois
@@ -749,11 +855,12 @@ export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, m
       // Jamais à la place d'une salle de la liste tenue à la main (codes NAT-… ou lffs.eu, sans g.vs).
       const v = venues && !Array.isArray(res) && (!g.venue || g.vs || String(g.venue).startsWith('VL-')) ? venueOf(res?.location, knownVenues) : null;
       if (v) {
-        nat.venues[v.code] ??= v.venue;
+        nat.venues[v.code] ??= { ...v.venue };
         g.venue = v.code;
         // Lue sur la fiche : gardée au passage suivant, et source de la salle habituelle de l'équipe.
         const day = String(now ?? '').slice(0, 10);
         if (day) g.vs = day;
+        keepAddress(nat.venues[v.code], v.address, day);
       }
       if (recheck) {
         // Relecture : on prend la feuille actuelle de la RBFA (corrigée ou non), une fois par jour.
@@ -795,21 +902,40 @@ export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, m
   report.venuesAsked = 0;
   report.venuesFound = 0;
   report.venuesWaiting = 0;
+  report.venuesOther = [];
   if (venues && venueLookups > 0 && !report.error) {
     const today = String(now ?? '').slice(0, 10);
     const due = venueLookupsDue(nat, today, prevNat);
-    // Premier remplissage : beaucoup de fiches jamais lues (une par équipe sans salle) → plus de fiches à ce passage.
-    const fresh = due.filter((g) => !g.vs && !g.venue).length;
+    // Premier remplissage : beaucoup de fiches jamais lues (une par équipe sans salle) ou de salles sans adresse
+    // (une fiche par salle) → plus de fiches à ce passage.
+    const wanted = new Map([...addressLookups(nat, today, prevNat)].map(([code, g]) => [g, code]));
+    const fresh = due.filter((g) => (!g.vs && !g.venue) || wanted.has(g)).length;
     const max = fresh > venueLookups ? Math.max(venueLookups, venueCatchup) : venueLookups;
     report.venuesWaiting = Math.max(0, due.length - max);
     for (const g of due.slice(0, max)) {
       try {
         const res = await fetchGoals(g.rid);
         report.venuesAsked++;
-        g.vs = today;
+        const asked = nat.venues?.[g.venue ?? wanted.get(g)] ?? null;
         const v = Array.isArray(res) ? null : venueOf(res?.location, knownVenues);
+        if (g.venue && !g.vs && !String(g.venue).startsWith('VL-')) {
+          // Salle de la liste tenue à la main : jamais remplacée. On ne prend que son adresse, si la fiche nomme bien
+          // cette salle, ou une salle de la même commune (c'est le match à domicile de cette équipe : même endroit,
+          // nommé autrement). Tout écart est noté dans le journal du passage, pour relire la liste.
+          const same = v?.code === g.venue;
+          const town = (c) => plain(c).replace(/[^a-z0-9]+/g, ' ').trim();
+          const here = same || (!!v && !!asked && !!town(asked.city) && town(v.venue.city) === town(asked.city));
+          keepAddress(asked, here ? v.address : null, today);
+          if (here && v.address) report.venuesFound++;
+          if (v && !same) report.venuesOther.push(`${g.venue} « ${asked?.name ?? ''} » ≠ fiche « ${v.venue.name} », ${v.venue.city ?? '?'}`);
+          continue;
+        }
+        g.vs = today;
+        // La salle dont on voulait l'adresse : demande notée, même si la fiche nomme une autre salle.
+        keepAddress(asked, null, today);
         if (!v) continue;
-        nat.venues[v.code] ??= v.venue;
+        nat.venues[v.code] ??= { ...v.venue };
+        keepAddress(nat.venues[v.code], v.address, today);
         g.venue = v.code;
         report.venuesFound++;
       } catch (e) {
@@ -1079,7 +1205,7 @@ export async function addLive(nat, prevNat, season, now, { recentOnly = false, f
       `${label} : ${r.scores} score(s) en avance sur les fichiers${r.changed ? ` (dont ${r.changed} corrigé(s))` : ""}, ${r.kept} gardé(s) du passage précédent, ` +
         `${r.unmatched} match(s) non reconnu(s) ; fiches lues ${r.goalsRead}, gardées ${r.goalsKept}, en attente ${r.waiting}` +
         ` ; gardien : ${r.rechecked} feuille(s) relue(s), ${r.fixed} corrigée(s)` +
-        `${r.venuesAsked ? ` ; salles : ${r.venuesFound} lue(s) sur ${r.venuesAsked} fiche(s) de matchs à venir${r.venuesWaiting ? `, ${r.venuesWaiting} en attente` : ''}` : ''}` +
+        `${r.venuesAsked ? ` ; salles : ${r.venuesFound} lue(s) sur ${r.venuesAsked} fiche(s) de matchs à venir${r.venuesWaiting ? `, ${r.venuesWaiting} en attente` : ''}${r.venuesOther?.length ? ` ; liste tenue à la main à relire : ${r.venuesOther.join(' | ')}` : ''}` : ''}` +
         `${r.error ? ` (arrêt : ${r.error})` : ''} ; buteurs : ${r.scorers.join(', ') || 'aucune série complète'}` +
         ` ; cartons : ${r.cards.join(', ') || 'aucune série complète'} (${r.cardsRead} fiche(s) relue(s) pour eux)`,
     );
