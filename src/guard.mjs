@@ -6,6 +6,8 @@
  * La relecture des feuilles anormales est faite par src/bfl.mjs (RECHECK_DAYS).
  */
 
+import { SETTINGS_SEASON, staleSettings } from './season.mjs';
+
 /** Durée pendant laquelle une anomalie est suivie (et la feuille relue chaque jour). */
 export const GUARD_DAYS = 14;
 /** Un match terminé depuis plus de ce délai sans score est signalé. */
@@ -65,7 +67,20 @@ export function findAnomalies(data, now = new Date().toISOString()) {
     }
   }
   list.sort((x, y) => y.date.localeCompare(x.date) || x.key.localeCompare(y.key));
-  return { list, incomplete, old };
+  return { list, incomplete, old, todo: seasonTodo(data, now) };
+}
+
+/**
+ * Réglages de saison dépassés (src/season.mjs) : une ligne « à faire » dans le ticket, sans rapport avec un match.
+ * Elle reste tant que les réglages ne sont pas refaits pour la nouvelle saison.
+ */
+export function seasonTodo(data, now = new Date().toISOString()) {
+  const season = staleSettings(data, now);
+  if (!season) return [];
+  return [{
+    key: `reglages:saison:${season}`,
+    text: `**Nouvelle saison ${season}** : les réglages relevés à la main datent de ${SETTINGS_SEASON} (numéros des séries nationales, flamandes et de la coupe, salles de Division 1, page de l'Interprovinciale, zones du classement dans l'app). Tant qu'ils ne sont pas refaits, la Nationale et la Flandre de la nouvelle saison n'ont ni score en direct, ni buts, ni cartons. La liste complète est en tête de src/season.mjs.`,
+  }];
 }
 
 const PROVINCE = { nat: 'Nationale', vl: 'Flandre', bbw: 'Bruxelles-Brabant wallon', hainaut: 'Hainaut', liege: 'Liège', luxembourg: 'Luxembourg', namur: 'Namur', ip: 'Interprovinciale' };
@@ -85,20 +100,21 @@ export const keysOf = (body) => {
 export const hasNames = (body) => (MARK.exec(body ?? '')?.[1] ?? '').split(',').some((k) => NAMED.test(k));
 
 /** Texte complet du ticket (liste à jour). */
-export function issueBody({ list, incomplete, old }, now) {
+export function issueBody({ list, incomplete, old, todo = [] }, now) {
   const out = [
     `Liste tenue à jour par le gardien du robot (dernier contrôle : ${String(now).slice(0, 16).replace('T', ' ')} UTC).`,
     '',
     `Le robot relit chaque jour, pendant ${GUARD_DAYS} jours, les feuilles de match qui ne collent pas au score : si la RBFA les corrige, elles disparaissent d'ici.`,
     '',
   ];
+  if (todo.length) out.push(`### À faire (${todo.length})`, '', ...todo.map((t) => `- ${t.text}`), '');
   if (list.length) out.push(`### À vérifier (${list.length})`, '', ...list.map(line), '');
   else out.push('Aucune anomalie à vérifier.', '');
   const inc = Object.entries(incomplete).map(([p, n]) => `${PROVINCE[p] ?? p} ${n}`);
   if (inc.length) out.push(`Pour information, feuilles incomplètes (moins de buteurs que de buts, l'app l'indique) : ${inc.join(', ')}.`);
   const o = Object.entries(old).map(([p, n]) => `${PROVINCE[p] ?? p} ${n}`);
   if (o.length) out.push(`Feuilles avec trop de buts, de plus de ${GUARD_DAYS} jours (plus relues) : ${o.join(', ')}.`);
-  out.push('', `<!-- gardien:${list.map((x) => x.key).join(',')} -->`);
+  out.push('', `<!-- gardien:${[...todo, ...list].map((x) => x.key).join(',')} -->`);
   return out.join('\n');
 }
 
@@ -108,14 +124,18 @@ export function issueBody({ list, incomplete, old }, now) {
  */
 export function plan(found, openIssue, now) {
   const body = issueBody(found, now);
-  if (!found.list.length) return openIssue ? { action: 'fermer', comment: 'Tout est réglé : plus aucune anomalie à vérifier.' } : { action: 'rien' };
+  const todo = found.todo ?? [];
+  const all = [...todo, ...found.list];
+  if (!all.length) return openIssue ? { action: 'fermer', comment: 'Tout est réglé : plus aucune anomalie à vérifier.' } : { action: 'rien' };
   if (!openIssue) return { action: 'creer', body };
   const before = keysOf(openIssue.body);
   const fresh = found.list.filter((x) => !before.has(x.key));
-  const gone = [...before].filter((k) => !found.list.some((x) => x.key === k)).length;
-  if (!fresh.length && !gone && !hasNames(openIssue.body)) return { action: 'rien' };
+  const freshTodo = todo.filter((x) => !before.has(x.key));
+  const gone = [...before].filter((k) => !all.some((x) => x.key === k)).length;
+  if (!fresh.length && !freshTodo.length && !gone && !hasNames(openIssue.body)) return { action: 'rien' };
   const parts = [];
+  if (freshTodo.length) parts.push('À faire :', '', ...freshTodo.map((t) => `- ${t.text}`), '');
   if (fresh.length) parts.push(`Nouvelles anomalies (${fresh.length}) :`, '', ...fresh.map(line));
   if (gone) parts.push('', `${gone} anomalie(s) réglée(s) depuis le dernier contrôle.`);
-  return { action: 'mettre-a-jour', body, comment: fresh.length ? parts.join('\n') : null };
+  return { action: 'mettre-a-jour', body, comment: fresh.length || freshTodo.length ? parts.join('\n') : null };
 }

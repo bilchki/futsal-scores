@@ -22,6 +22,7 @@ import { pendingByProvince } from './gate.mjs';
 import { hidePlayers, parseHidden } from './hide.mjs';
 import { linkTeams } from './link.mjs';
 import { keepMatchIds } from './moved.mjs';
+import { dataSeason, provinceSeason } from './season.mjs';
 
 const OUT = process.env.OUT ?? 'public/donnees.json';
 /** Salles des matchs nationaux lues sur les fiches officielles : à partir de ce jour (voir addNational). */
@@ -76,6 +77,9 @@ const { data, report } = merge(previous, captured, new Date().toISOString(), { c
 await addNational(data, previous);
 await addFlanders(data, previous);
 // Une même équipe avec deux numéros (coupe et championnat, 1re et 2e phase) : un seul numéro partout.
+// Saison publiée : celle des matchs, toutes provinces comprises (src/season.mjs).
+data.season = dataSeason(data) ?? data.season;
+if (data.season !== previous?.season && previous?.season) console.log(`Saison publiée : ${previous.season} → ${data.season}`);
 const linked = linkTeams(data, previous);
 if (Object.keys(linked).length) console.log(`Équipes reliées (une équipe, deux numéros) : ${Object.entries(linked).map(([p, n]) => `${p} ${n}`).join(', ')}`);
 hide(data);
@@ -132,7 +136,7 @@ async function addFlanders(d, prev) {
     console.log(`vl: ${keepMatchIds(vl, prevVl)} match(s) déplacé(s) gardent leur numéro`);
     vl.venues = { ...(prevVl?.venues ?? {}) };
     // Salles : lues sur la fiche officielle des matchs à venir (pas aux passages « scores », qui doivent rester courts).
-    await addLive(vl, prevVl, d.season, d.updatedAt, { recentOnly: scoresOnly, ids: BFL_SERIES.vl, label: 'direct Flandre', venues: true, maxCatchup: MAX_DETAILS_CATCHUP_VL, venueLookups: scoresOnly ? 0 : MAX_VENUE_LOOKUPS });
+    await addLive(vl, prevVl, provinceSeason(vl) ?? d.season, d.updatedAt, { recentOnly: scoresOnly, ids: BFL_SERIES.vl, label: 'direct Flandre', venues: true, maxCatchup: MAX_DETAILS_CATCHUP_VL, venueLookups: scoresOnly ? 0 : MAX_VENUE_LOOKUPS });
     console.log(`vl: ${spreadHomeVenues(vl, prevVl)} match(s) avec la salle habituelle de l'équipe qui reçoit`);
     const nLogos = applyLogos(vl, readLogos());
     console.log(`vl: ${nLogos} équipe(s) avec le logo de leur club (accord écrit)`);
@@ -169,7 +173,9 @@ async function addNational(d, prev) {
     // À partir du 26/12/2026 : le temps que la mise à jour de l'app (qui n'annonce plus « changement de salle »
     // quand un match reçoit sa première salle) arrive sur les téléphones.
     const hallsOn = d.updatedAt >= NAT_HALLS_FROM;
-    await addLive(nat, prevNat, d.season, d.updatedAt, { recentOnly: scoresOnly, venues: hallsOn, venueLookups: scoresOnly || !hallsOn ? 0 : MAX_VENUE_LOOKUPS, knownVenues: halls });
+    // Saison de la Nationale : celle de ses propres matchs (les provinces ne changent pas toutes de saison le même jour).
+    const natSeason = provinceSeason(nat) ?? d.season;
+    await addLive(nat, prevNat, natSeason, d.updatedAt, { recentOnly: scoresOnly, venues: hallsOn, venueLookups: scoresOnly || !hallsOn ? 0 : MAX_VENUE_LOOKUPS, knownVenues: halls });
     const used = new Set(nat.series.flatMap((s) => s.games.map((g) => g.venue)).filter(Boolean));
     for (const c of Object.keys(nat.venues)) {
       if (!used.has(c)) delete nat.venues[c];
@@ -177,7 +183,7 @@ async function addNational(d, prev) {
     }
     const noHall = nat.series.reduce((n, s) => n + s.games.filter((g) => g.status === 'prevu' && !g.venue).length, 0);
     console.log(`nat: ${noHall} match(s) à venir sans salle`);
-    if (!nat.series.find((s) => s.id === 99000)?.scorers) await addScorers(nat, prevNat, d.season, d.updatedAt);
+    if (!nat.series.find((s) => s.id === 99000)?.scorers) await addScorers(nat, prevNat, natSeason, d.updatedAt);
     // Logos des clubs qui l'ont accepté (data/logos.json, fichiers dans site/logos/).
     const nLogos = applyLogos(nat, readLogos());
     console.log(`nat: ${nLogos} équipe(s) avec le logo de leur club (accord écrit)`);

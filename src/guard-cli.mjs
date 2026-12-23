@@ -14,7 +14,7 @@ const gh = (...args) => execFileSync('gh', args, { encoding: 'utf8' });
 
 try {
   const found = findAnomalies(JSON.parse(readFileSync(file, 'utf8')), now);
-  console.log(`Gardien : ${found.list.length} anomalie(s) à vérifier`);
+  console.log(`Gardien : ${found.list.length} anomalie(s) à vérifier${found.todo.length ? `, ${found.todo.length} réglage(s) de saison à refaire` : ''}`);
   if (!process.env.GH_TOKEN) {
     console.log('Pas de GH_TOKEN : ticket non mis à jour.');
     process.exit(0);

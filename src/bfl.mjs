@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { usePreviousCalendar, useSiteCalendar } from './sitecal.mjs';
 import { minutesSinceKickoff } from './gate.mjs';
+import { SETTINGS_SEASON } from './season.mjs';
 /**
  * Futsal national en direct : site officiel « Belgian Futsal League » de la RBFA (futsalsite-prod.rbfa.be).
  * Les fichiers CSV de la RBFA (src/rbfa.mjs) ne sont régénérés qu'une fois par nuit ; ce site est à jour
@@ -41,9 +42,9 @@ export const BFL_QUERIES = {
 };
 BFL_QUERIES.rankings.hash = createHash('sha256').update(BFL_QUERIES.rankings.text).digest('hex');
 
-/** Code de division des fichiers RBFA → identifiant de la série sur le site (saison 2026-2027). */
+/** Code de division des fichiers RBFA → identifiant de la série sur le site (saison des réglages, src/season.mjs). */
 export const BFL_SERIES = {
-  season: '2026-2027',
+  season: SETTINGS_SEASON,
   ids: {
     1: 'CHP_134735',
     '2A': 'CHP_134736',
@@ -862,7 +863,10 @@ export function seasonWindows(season, now) {
 /** Lit le site et complète nat. Ne lève jamais d'erreur : tout problème est écrit dans le journal. */
 export async function addLive(nat, prevNat, season, now, { recentOnly = false, fetchImpl = fetch, ids = BFL_SERIES.ids, cups = ids === BFL_SERIES.ids ? BFL_SERIES.cups : {}, label = 'direct RBFA', venues = false, maxCatchup = MAX_DETAILS_CATCHUP, venueLookups = 0, knownVenues = null } = {}) {
   if (season !== BFL_SERIES.season) {
-    console.log(`${label} : identifiants des séries pour ${BFL_SERIES.season}, saison actuelle ${season} → à relever (src/bfl.mjs)`);
+    // Les numéros des séries changent chaque saison : avec ceux de la saison d'avant, le site renverrait ses anciens matchs.
+    // Rien n'est lu (ni scores en direct, ni buts, ni cartons, ni coupe) tant qu'ils ne sont pas relevés ; le gardien le signale.
+    console.log(`${label} : identifiants des séries pour ${BFL_SERIES.season}, saison actuelle ${season} → à relever (src/bfl.mjs), lecture en direct coupée`);
+    return null;
   }
   // Passage rapide (soir de match) : seulement les 10 derniers jours. Passage complet : toute la saison.
   // Rattrapage (beaucoup de fiches manquantes) : toute la saison et 300 fiches, même en passage rapide.

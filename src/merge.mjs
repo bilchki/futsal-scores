@@ -4,6 +4,7 @@
  */
 import { cleanGame, cleanRanking, cleanSerie, findForbidden } from './sanitize.mjs';
 import { compactProvince, expandProvince } from './compact.mjs';
+import { dataSeason, isLaterSeason, seasonOf, SETTINGS_SEASON } from './season.mjs';
 
 export const FORMAT_VERSION = 2;
 
@@ -66,6 +67,14 @@ export function merge(previous, captured, now, { complete = true } = {}) {
       };
     });
     const nGames = series.reduce((n, s) => n + s.games.length, 0);
+    // Des séries mais plus aucun match, alors qu'il y en avait : calendrier de la nouvelle saison pas encore publié
+    // (ou page en panne). On garde la saison d'avant en entier plutôt que de publier une province vide.
+    const oldGames = (old?.series ?? []).reduce((n, s) => n + (s.games?.length ?? 0), 0);
+    if (nGames === 0 && oldGames > 0) {
+      provinces.push(compactProvince(old));
+      report.push(`${def.id}: ${series.length} séries mais aucun match (calendrier pas encore publié ?), version précédente conservée`);
+      continue;
+    }
     const nRank = series.filter((s) => s.ranking.length > 0).length;
     report.push(`${def.id}: ${series.length} séries, ${nGames} matchs, ${nRank} classements`);
     provinces.push(compactProvince({ id: def.id, name: def.name, updatedAt: now, series }));
@@ -76,7 +85,8 @@ export function merge(previous, captured, now, { complete = true } = {}) {
     updatedAt: now,
     // Dernier relevé complet (toutes les séries) : le robot en refait un au moins toutes les 20 h.
     completeAt: complete ? now : (usable?.completeAt ?? null),
-    season: '2026-2027',
+    // Saison déduite des dates des matchs (src/season.mjs) ; recalculée par run.mjs une fois la Nationale et la Flandre ajoutées.
+    season: dataSeason({ provinces }) ?? usable?.season ?? seasonOf(now) ?? SETTINGS_SEASON,
     source: { label: 'Données publiques de lffs.eu', url: 'https://www.lffs.eu/' },
     notice: 'Application indépendante, non affiliée à la LFFS. Vérifiez les informations importantes sur lffs.eu.',
     provinces,
@@ -94,6 +104,8 @@ export function validate(data, previous) {
   const now = count(data);
   const before = count(previous);
   if (now === 0) problems.push('aucun match');
-  if (before > 0 && now < before * 0.5) problems.push(`trop de matchs perdus (${before} → ${now})`);
+  // Première publication d'une nouvelle saison : les calendriers arrivent petit à petit, la baisse est normale.
+  const newSeason = isLaterSeason(dataSeason(data), dataSeason(previous));
+  if (before > 0 && now < before * 0.5 && !newSeason) problems.push(`trop de matchs perdus (${before} → ${now})`);
   return problems;
 }
