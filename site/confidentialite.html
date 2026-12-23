@@ -27,6 +27,7 @@ Contact : <a href="mailto:futsalbe.app@gmail.com">futsalbe.app@gmail.com</a></p>
 <li>Si vous activez les <strong>notifications</strong>, un identifiant de notification et la liste de vos équipes sont gardés pour vous prévenir, sans votre nom ni votre e-mail.</li>
 <li>Si vous utilisez la <strong>Communauté</strong> (annonces), vous créez un compte avec votre adresse e-mail, et ce que vous publiez est visible des autres utilisateurs.</li>
 <li>Si vous participez au <strong>Goal du mois</strong>, la vidéo de but que vous proposez est vérifiée puis, une fois validée, visible par tous. Voter ne demande pas de compte ; vos votes ne sont jamais montrés à personne.</li>
+<li>Si vous votez pour le <strong>Joueur du match</strong>, seul le nombre de voix de chaque joueur est affiché ; votre vote est effacé à la fin du vote (voir point 11).</li>
 <li>L'application ne demande <strong>pas</strong> votre position.</li>
 </ul>
 </div>
@@ -93,6 +94,17 @@ Contact : <a href="mailto:futsalbe.app@gmail.com">futsalbe.app@gmail.com</a></p>
 <h3>10. Rapports d'erreur</h3>
 <p>Si un écran de l'application plante, elle envoie à la même base de données un rapport technique : le numéro tiré au hasard du point 9, le type de téléphone, la version de l'application, le nom de l'écran et le message d'erreur technique. Ce rapport n'est lié ni à votre compte ni à votre e-mail ; une adresse e-mail qui s'y trouverait par accident est masquée, et l'adresse IP n'est pas enregistrée. Ces rapports ne servent qu'à corriger les pannes et sont effacés automatiquement après 60 jours. Base légale : notre intérêt légitime à faire fonctionner l'application.</p>
 
+<h3>11. Joueur du match : votes (si vous l'utilisez)</h3>
+<p>Après un match de Division 1, de Division 2 ou de Division 1 Dames, vous pouvez donner une voix à un joueur de la feuille de match, jusqu'au troisième jour après le match à 20 h. Voter ne demande pas de compte.</p>
+<table>
+<tr><th>Donnée</th><th>Qui la voit</th><th>Durée</th></tr>
+<tr><td>Votre <strong>vote</strong> : le match, le joueur choisi (sous la forme d'une étiquette, sans son nom), la date, et une empreinte d'un numéro tiré au hasard par l'application et gardé sur votre téléphone. Cette empreinte est différente pour chaque match : elle ne permet pas de relier vos votes entre eux</td><td>Personne : seul le nombre de voix de chaque joueur est affiché</td><td>Effacé à la fin du vote (dans l'heure qui suit)</td></tr>
+<tr><td>Une <strong>empreinte de votre connexion internet</strong> au moment du vote, calculée à partir de l'adresse IP avec une clé secrète. L'adresse IP elle-même n'est pas enregistrée avec le vote</td><td>Personne d'autre que l'éditeur</td><td>Comme le vote</td></tr>
+<tr><td>Le <strong>nombre de voix</strong> de chaque joueur du match (sans aucun lien avec les votants)</td><td>Tous les utilisateurs de l'application</td><td>Au plus tard jusqu'à la fin de la saison suivante (environ 13 mois)</td></tr>
+</table>
+<p><strong>But :</strong> désigner le joueur du match, garantir une seule voix par application et par match (que vous pouvez déplacer jusqu'à la fin du vote) et repérer la triche (votes en masse depuis une même connexion). <strong>Base :</strong> l'exécution du service que vous demandez, et l'intérêt légitime d'un vote équitable.</p>
+<p><strong>Joueurs :</strong> un joueur qui a demandé à ne pas apparaître dans l'application (voir « Données des matchs ») n'est pas proposé au vote et n'apparaît pas dans le résultat.</p>
+
 <h2>Prestataires</h2>
 <ul>
 <li><strong>Supabase</strong> (Supabase, Inc.) : base de données des notifications et de la Communauté, et connexion par e-mail. Les données sont hébergées dans l'Union européenne (Irlande).</li>
@@ -109,6 +121,7 @@ Contact : <a href="mailto:futsalbe.app@gmail.com">futsalbe.app@gmail.com</a></p>
 <p><strong>Joueurs :</strong> les joueurs sont affichés avec l'<strong>initiale du prénom et le nom de famille</strong>, sans photo, adresse ni date de naissance. Selon les séries, l'application reprend :</p>
 <ul>
 <li>Division 1, Division 2, Division 1 Dames et Coupe de Belgique seniors : buts, cartons, présence aux matchs avec le numéro de maillot, et les statistiques calculées à partir de ces données (fiche joueur) ;</li>
+<li>Division 1, Division 2 et Division 1 Dames : après chaque match, le nombre de voix reçues au vote du « Joueur du match » (voir point 11) ;</li>
 <li>séries nationales U21 et Interprovinciale flamande : buts et classement des buteurs seulement.</li>
 </ul>
 <p>Ces informations viennent des pages publiques de la Belgian Futsal League (RBFA) ; le classement des buteurs de Division 1 peut aussi venir, en secours, de Futsal Belgium (futsalbelgium.com). <strong>Base légale :</strong> l'intérêt légitime d'informer le public qui suit les championnats. Un joueur (ou ses parents, s'il est mineur) qui ne souhaite pas apparaître peut le demander à l'adresse ci-dessous : son nom sera retiré.</p>
