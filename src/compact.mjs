@@ -10,6 +10,8 @@ export function compactProvince(p) {
   const team = (t) => {
     if (!t || t.id == null) return null;
     teams[t.id] ??= { name: t.name, short: t.short };
+    // Matricule du club (lffs.eu) : gardé dès qu'une ligne le donne.
+    if (t.club && !teams[t.id].club) teams[t.id].club = t.club;
     return t.id;
   };
   const series = p.series.map((s) => ({

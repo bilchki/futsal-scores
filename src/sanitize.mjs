@@ -10,6 +10,15 @@
 const str = (v) => (typeof v === 'string' ? v.trim() : v == null ? null : String(v).trim());
 const int = (v) => (v === null || v === undefined || v === '' || Number.isNaN(Number(v)) ? null : Math.trunc(Number(v)));
 
+/**
+ * Matricule du club d'une équipe : donné tel quel par un match (7524), ou en tête de la référence de l'équipe
+ * dans un classement (« 7524SEN1 »). Sert à relier une équipe au relevé des cartes jaunes, rangé par club.
+ */
+const club = (v) => {
+  const n = Number(/^\d+/.exec(String(v ?? ''))?.[0]);
+  return n > 0 ? { club: n } : {};
+};
+
 /** 1 = à jouer, 2 = joué, 6 = remis (relevé sur lffs.eu le 11/12/2026). */
 export function gameStatus(g) {
   const hf = int(g.home_forfeit_status_id) ?? 0;
@@ -38,8 +47,8 @@ export function cleanGame(g) {
     time: g.time ? str(g.time).slice(0, 5) : null, // HH:MM
     status,
     forfeit: hf > 0 && af > 0 ? 'both' : hf > 0 ? 'home' : af > 0 ? 'away' : null,
-    home: { id: int(g.home_team_id), name: str(g.home_team_name), short: str(g.home_team_short_name) },
-    away: { id: int(g.away_team_id), name: str(g.away_team_name), short: str(g.away_team_short_name) },
+    home: { id: int(g.home_team_id), name: str(g.home_team_name), short: str(g.home_team_short_name), ...club(g.home_club_reference) },
+    away: { id: int(g.away_team_id), name: str(g.away_team_name), short: str(g.away_team_short_name), ...club(g.away_club_reference) },
     homeScore: withScore ? int(g.home_score) : null,
     awayScore: withScore ? int(g.away_score) : null,
     venue: g.venue_id ? { short: str(g.venue_short_name), name: str(g.venue_name), city: str(g.venue_city) } : null,
@@ -58,7 +67,7 @@ function parseSeq(v) {
 export function cleanRanking(r) {
   return {
     position: int(r.position),
-    team: { id: int(r.team_id), name: str(r.team_name), short: str(r.team_short_name) },
+    team: { id: int(r.team_id), name: str(r.team_name), short: str(r.team_short_name), ...club(r.team_reference) },
     played: int(r.played),
     wins: int(r.wins),
     draws: int(r.draws),

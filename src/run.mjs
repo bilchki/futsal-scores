@@ -23,6 +23,7 @@ import { hidePlayers, parseHidden } from './hide.mjs';
 import { linkTeams } from './link.mjs';
 import { keepMatchIds } from './moved.mjs';
 import { dataSeason, provinceSeason } from './season.mjs';
+import { buildYellow, readYellow } from './jaunes.mjs';
 
 const OUT = process.env.OUT ?? 'public/donnees.json';
 
@@ -85,6 +86,7 @@ await addFlanders(data, previous);
 // Saison publiée : celle des matchs, toutes provinces comprises (src/season.mjs).
 data.season = dataSeason(data) ?? data.season;
 if (data.season !== previous?.season && previous?.season) console.log(`Saison publiée : ${previous.season} → ${data.season}`);
+await addYellow(data, previous);
 const linked = linkTeams(data, previous);
 if (Object.keys(linked).length) console.log(`Équipes reliées (une équipe, deux numéros) : ${Object.entries(linked).map(([p, n]) => `${p} ${n}`).join(', ')}`);
 hide(data);
@@ -110,6 +112,27 @@ if (problems.length) {
   fs.mkdirSync('notif', { recursive: true });
   fs.writeFileSync('notif/events.json', JSON.stringify(events));
   console.log(`Notifications à envoyer : ${events.length} événements${hold ? ` ; ${Object.keys(hold.games).length} match(s) gardé(s) jusqu'à 7 h (heures calmes)` : ''}`);
+}
+
+/**
+ * Relevé des cartes jaunes de la LFFS (src/jaunes.mjs) : cinq pages, relues aux passages normaux seulement
+ * (pas aux passages « scores », qui doivent rester courts ; pas aux essais limités à une province).
+ * Sinon, ou si la lecture échoue, le relevé précédent est gardé tel quel. CARTES=0 coupe la lecture.
+ */
+async function addYellow(d, prev) {
+  const old = prev?.yellow ?? null;
+  if (scoresOnly || only || limit || process.env.CARTES === '0') {
+    if (old) d.yellow = old;
+    return;
+  }
+  try {
+    const { yellow, report: lines } = buildYellow(await readYellow(), old, d.updatedAt, d);
+    if (yellow) d.yellow = yellow;
+    console.log(`Cartes jaunes LFFS : ${lines.join(', ')}`);
+  } catch (e) {
+    if (old) d.yellow = old;
+    console.log(`Cartes jaunes LFFS : lecture impossible (${String(e.message).split('\n')[0]}), relevé précédent ${old ? 'gardé' : 'absent'}`);
+  }
 }
 
 /** Un agenda .ics par équipe, à côté de donnees.json (dossier agenda/). */
