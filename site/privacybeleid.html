@@ -29,6 +29,7 @@ Contact: <a href="mailto:futsalbe.app@gmail.com">futsalbe.app@gmail.com</a></p>
 <li>Als je deelneemt aan de <strong>Goal van de maand</strong>, wordt de video van de goal die je voorstelt nagekeken en, eens goedgekeurd, voor iedereen zichtbaar. Stemmen kan zonder account; je stemmen worden nooit aan iemand getoond.</li>
 <li>Als je stemt voor de <strong>Speler van de wedstrijd</strong>, wordt enkel het aantal stemmen van elke speler getoond; je stem wordt gewist op het einde van de stemming (zie punt 11).</li>
 <li>Als je de <strong>livescore</strong> van de wedstrijden van je club bijhoudt, moet je account toegelaten zijn door Futsal BE; je naam en je e-mailadres worden nooit getoond (zie punt 12).</li>
+<li>Als je meespeelt met de <strong>pronostiek onder vrienden</strong>: geen account, geen inzet, geen prijs. De naam van de groep en je schuilnaam zijn zichtbaar voor de leden van de groep, je pronostieken pas vanaf de aftrap (zie punt 13).</li>
 <li>De app vraagt je locatie <strong>niet</strong>.</li>
 </ul>
 </div>
@@ -118,9 +119,25 @@ Contact: <a href="mailto:futsalbe.app@gmail.com">futsalbe.app@gmail.com</a></p>
 <p><strong>Doel:</strong> de score tonen tijdens de wedstrijd, het doorsturen voorbehouden aan personen die de club kent, en een foute score kunnen verbeteren of weghalen. <strong>Grondslag:</strong> de uitvoering van de dienst die je vraagt, en het gerechtvaardigd belang van betrouwbare informatie.</p>
 <p>Als je je account verwijdert, worden je aanvragen en je toelatingen meteen gewist; de scores die je al doorstuurde blijven zichtbaar tot ze gewist worden, zonder enige link met jou.</p>
 
+<h3>13. Pronostiek onder vrienden (als je ze gebruikt)</h3>
+<p>Je kunt een pronostiekgroep aanmaken rond een competitie voor volwassenen, of meedoen met een groep via de code die een vriend je geeft. Iedereen geeft er zijn score vóór de aftrap. Het is een spel <strong>zonder inzet en zonder prijs</strong>, en je hebt er <strong>geen account</strong> voor nodig.</p>
+<table>
+<tr><th>Gegeven</th><th>Wie het ziet</th><th>Duur</th></tr>
+<tr><td>Een <strong>afdruk van een willekeurig nummer</strong> dat de app getrokken heeft en dat op je telefoon bewaard wordt. Hij dient om je van keer tot keer te herkennen; het nummer zelf wordt niet opgeslagen</td><td>Niemand anders dan de uitgever</td><td>Zolang een van de gegevens hieronder bestaat</td></tr>
+<tr><td>De <strong>naam van de groep</strong> en de <strong>schuilnaam</strong> die je in die groep kiest (je echte naam is niet nodig)</td><td>De leden van de groep, en de uitgever voor de moderatie</td><td>Tot je de groep verlaat of tot hij verwijderd wordt. Een groep die niemand nog opent, wordt na 150 dagen gewist; een groep met nog maar één persoon en zonder enige pronostiek na 14 dagen</td></tr>
+<tr><td>Je <strong>pronostieken</strong>: de wedstrijd en de score die je geeft</td><td>Tot de aftrap geen enkele andere deelnemer; daarna de leden van je groepen die deze competitie volgen</td><td>Gewist wanneer je je laatste groep van deze competitie verlaat of wanneer die verwijderd wordt, en in elk geval 300 dagen na de wedstrijd</td></tr>
+<tr><td>De <strong>melding</strong> van een groep waarvan de naam of een schuilnaam je ongepast lijkt: de groep en dezelfde afdruk</td><td>Enkel de uitgever, in de vorm van een aantal meldingen</td><td>Gewist samen met de groep, of met de knop « Mijn pronostieken wissen en al mijn groepen verlaten »</td></tr>
+<tr><td>Als de beheerder van een groep je eruit <strong>verwijdert</strong>: de groep en dezelfde afdruk, zodat de code je er niet opnieuw in brengt</td><td>Enkel de uitgever</td><td>Gewist samen met de groep, of met dezelfde knop</td></tr>
+<tr><td>Een <strong>afdruk van je internetverbinding</strong> wanneer je een groep aanmaakt, met een groep meedoet of een onbekende code intikt, berekend op basis van het IP-adres met een geheime sleutel. Het IP-adres zelf wordt niet opgeslagen</td><td>Niemand anders dan de uitgever</td><td>Hoogstens 3 dagen</td></tr>
+</table>
+<p>Het automatisch wissen (150 dagen, 14 dagen, 300 dagen) gebeurt één keer per dag, 's nachts.</p>
+<p><strong>Doel:</strong> het spel laten werken (elke deelnemer herkennen zonder account, de pronostieken geheim houden tot de aftrap), ongepaste namen weren, en beletten dat een robot groepen aanmaakt of codes uitprobeert. <strong>Grondslag:</strong> de uitvoering van de dienst die je vraagt, en het gerechtvaardigd belang van een veilig spel.</p>
+<p>Het klassement van een groep wordt berekend door de app van elk lid, op basis van de pronostieken en de officiële uitslagen: het wordt niet opgeslagen. Bekers en jeugdcompetities worden niet aangeboden.</p>
+<p><strong>Alles wissen:</strong> in de app, Meer › Pronostiek onder vrienden › « Mijn pronostieken wissen en al mijn groepen verlaten ». Als je de app verwijdert zonder dat te doen, kun je je groepen niet meer verlaten vanaf je telefoon: je schuilnaam blijft er staan zolang de groep bestaat (de beheerder kan je eruit verwijderen) en je pronostieken worden 300 dagen na elke wedstrijd gewist. Je kunt ons ook mailen, met de naam van de groep en je schuilnaam, om ze te laten wissen.</p>
+
 <h2>Dienstverleners</h2>
 <ul>
-<li><strong>Supabase</strong> (Supabase, Inc.): databank (meldingen, Community, stemmen, livescore, anonieme statistieken) en inloggen per e-mail. De gegevens worden gehost in de Europese Unie (Ierland).</li>
+<li><strong>Supabase</strong> (Supabase, Inc.): databank (meldingen, Community, stemmen, livescore, pronostiek onder vrienden, anonieme statistieken) en inloggen per e-mail. De gegevens worden gehost in de Europese Unie (Ierland).</li>
 <li><strong>Cloudflare</strong> (Cloudflare, Inc.): opslag van de video's van de Goal van de maand, in een privéruimte in de Europese Unie. De video's zijn enkel leesbaar via tijdelijke links die onze server geeft.</li>
 <li><strong>Resend</strong> (Resend, Inc.): verzending van de e-mail met de inlogcode.</li>
 <li><strong>Expo</strong> (650 Industries, Inc.): updates van de app en doorsturen van de meldingen.</li>
@@ -141,10 +158,10 @@ Contact: <a href="mailto:futsalbe.app@gmail.com">futsalbe.app@gmail.com</a></p>
 <p>Om informatie te laten verbeteren of verwijderen: <a href="mailto:futsalbe.app@gmail.com">futsalbe.app@gmail.com</a>.</p>
 
 <h2>Je rechten</h2>
-<p>Volgens de AVG kun je via het contactadres hierboven inzage in je gegevens vragen, de verbetering of het wissen ervan, de overdraagbaarheid ervan en de beperking van de verwerking, of je ertegen verzetten. Je kunt je toestemming voor de meldingen op elk moment intrekken (in de app of in de instellingen van de telefoon) en je Community-account verwijderen vanuit de app. Je kunt ook een klacht indienen bij de Gegevensbeschermingsautoriteit (<a href="https://www.gegevensbeschermingsautoriteit.be/">gegevensbeschermingsautoriteit.be</a>).</p>
+<p>Volgens de AVG kun je via het contactadres hierboven inzage in je gegevens vragen, de verbetering of het wissen ervan, de overdraagbaarheid ervan en de beperking van de verwerking, of je ertegen verzetten. Je kunt je toestemming voor de meldingen op elk moment intrekken (in de app of in de instellingen van de telefoon) , je Community-account verwijderen vanuit de app, en je pronostieken wissen vanuit het scherm « Pronostiek onder vrienden ». Je kunt ook een klacht indienen bij de Gegevensbeschermingsautoriteit (<a href="https://www.gegevensbeschermingsautoriteit.be/">gegevensbeschermingsautoriteit.be</a>).</p>
 
 <h2>Kinderen</h2>
-<p>De scores, de kaart en de meldingen kunnen door iedereen gebruikt worden. De Community (e-mailaccount, zoekertjes en Goal van de maand) is voorbehouden aan personen van <strong>13 jaar en ouder</strong>; voor wie jonger is, moet een ouder het doen.</p>
+<p>De scores, de kaart en de meldingen kunnen door iedereen gebruikt worden. De Community (e-mailaccount, zoekertjes en Goal van de maand) en de pronostiek onder vrienden (groepsnaam en schuilnaam zichtbaar voor andere personen) zijn voorbehouden aan personen van <strong>13 jaar en ouder</strong>; voor wie jonger is, moet een ouder het doen.</p>
 
 <h2>Wijzigingen</h2>
 <p>Elke wijziging van dit beleid wordt op deze pagina gepubliceerd, met de datum.</p>

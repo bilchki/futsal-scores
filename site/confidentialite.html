@@ -29,6 +29,7 @@ Contact : <a href="mailto:futsalbe.app@gmail.com">futsalbe.app@gmail.com</a></p>
 <li>Si vous participez au <strong>Goal du mois</strong>, la vidéo de but que vous proposez est vérifiée puis, une fois validée, visible par tous. Voter ne demande pas de compte ; vos votes ne sont jamais montrés à personne.</li>
 <li>Si vous votez pour le <strong>Joueur du match</strong>, seul le nombre de voix de chaque joueur est affiché ; votre vote est effacé à la fin du vote (voir point 11).</li>
 <li>Si vous tenez le <strong>score en direct</strong> des matchs de votre club, votre compte doit être autorisé par Futsal BE ; votre nom et votre e-mail ne sont jamais affichés (voir point 12).</li>
+<li>Si vous jouez aux <strong>pronostics entre amis</strong>, pas de compte, pas de mise, pas de lot : le nom du groupe et votre pseudo sont vus par les membres du groupe, et vos pronostics seulement à partir du coup d'envoi (voir point 13).</li>
 <li>L'application ne demande <strong>pas</strong> votre position.</li>
 </ul>
 </div>
@@ -118,9 +119,25 @@ Contact : <a href="mailto:futsalbe.app@gmail.com">futsalbe.app@gmail.com</a></p>
 <p><strong>But :</strong> montrer le score pendant le match, réserver l'envoi à des personnes connues du club, et pouvoir corriger ou retirer un score faux. <strong>Base :</strong> l'exécution du service que vous demandez, et l'intérêt légitime d'une information fiable.</p>
 <p>Si vous supprimez votre compte, vos demandes et vos autorisations sont effacées tout de suite ; les scores déjà envoyés restent affichés jusqu'à leur effacement, sans plus aucun lien avec vous.</p>
 
+<h3>13. Pronostics entre amis (si vous les utilisez)</h3>
+<p>Vous pouvez créer un groupe de pronostics autour d'un championnat d'adultes, ou en rejoindre un avec le code qu'un ami vous donne. Chacun y donne son score avant le coup d'envoi. C'est un jeu <strong>sans mise et sans lot</strong>, et il ne demande <strong>pas de compte</strong>.</p>
+<table>
+<tr><th>Donnée</th><th>Qui la voit</th><th>Durée</th></tr>
+<tr><td>Une <strong>empreinte d'un numéro tiré au hasard</strong> par l'application et gardé sur votre téléphone. Elle sert à vous reconnaître d'une fois à l'autre ; le numéro lui-même n'est pas enregistré</td><td>Personne d'autre que l'éditeur</td><td>Tant qu'une des données ci-dessous existe</td></tr>
+<tr><td>Le <strong>nom du groupe</strong> et le <strong>pseudo</strong> que vous choisissez dans ce groupe (votre vrai nom n'est pas nécessaire)</td><td>Les membres du groupe, et l'éditeur pour la modération</td><td>Jusqu'à ce que vous quittiez le groupe ou qu'il soit supprimé. Un groupe que plus personne n'ouvre est effacé après 150 jours ; un groupe resté à une seule personne, sans aucun pronostic, après 14 jours</td></tr>
+<tr><td>Vos <strong>pronostics</strong> : le match et le score que vous donnez</td><td>Jusqu'au coup d'envoi, aucun autre participant ; ensuite, les membres de vos groupes qui suivent ce championnat</td><td>Effacés quand vous quittez votre dernier groupe de ce championnat ou qu'il est supprimé, et dans tous les cas 300 jours après le match</td></tr>
+<tr><td>Le <strong>signalement</strong> d'un groupe dont le nom ou un pseudo vous semble déplacé : le groupe et la même empreinte</td><td>L'éditeur seulement, sous la forme d'un nombre de signalements</td><td>Effacé avec le groupe, ou par le bouton « Effacer mes pronostics et quitter tous mes groupes »</td></tr>
+<tr><td>Si le créateur d'un groupe vous en <strong>retire</strong> : le groupe et la même empreinte, pour que le code ne vous y fasse pas revenir</td><td>L'éditeur seulement</td><td>Effacé avec le groupe, ou par le même bouton</td></tr>
+<tr><td>Une <strong>empreinte de votre connexion internet</strong> quand vous créez un groupe, en rejoignez un ou tapez un code inconnu, calculée à partir de l'adresse IP avec une clé secrète. L'adresse IP elle-même n'est pas enregistrée</td><td>Personne d'autre que l'éditeur</td><td>3 jours au plus</td></tr>
+</table>
+<p>Les effacements automatiques (150 jours, 14 jours, 300 jours) sont faits une fois par jour, la nuit.</p>
+<p><strong>But :</strong> faire fonctionner le jeu (reconnaître chaque participant sans compte, garder les pronostics secrets jusqu'au coup d'envoi), écarter les noms déplacés, et empêcher qu'un robot crée des groupes ou essaie des codes en série. <strong>Base :</strong> l'exécution du service que vous demandez, et l'intérêt légitime d'un jeu sûr.</p>
+<p>Le classement d'un groupe est calculé par l'application de chaque membre, à partir des pronostics et des résultats officiels : il n'est pas enregistré. Les coupes et les championnats de jeunes ne sont pas proposés.</p>
+<p><strong>Tout effacer :</strong> dans l'application, Plus › Pronostics entre amis › « Effacer mes pronostics et quitter tous mes groupes ». Si vous supprimez l'application sans l'avoir fait, vous ne pouvez plus quitter vos groupes depuis votre téléphone : votre pseudo y reste tant que le groupe existe (son créateur peut vous en retirer) et vos pronostics sont effacés 300 jours après chaque match. Vous pouvez aussi nous écrire, en indiquant le nom du groupe et votre pseudo, pour les faire effacer.</p>
+
 <h2>Prestataires</h2>
 <ul>
-<li><strong>Supabase</strong> (Supabase, Inc.) : base de données (notifications, Communauté, votes, score en direct, statistiques anonymes) et connexion par e-mail. Les données sont hébergées dans l'Union européenne (Irlande).</li>
+<li><strong>Supabase</strong> (Supabase, Inc.) : base de données (notifications, Communauté, votes, score en direct, pronostics entre amis, statistiques anonymes) et connexion par e-mail. Les données sont hébergées dans l'Union européenne (Irlande).</li>
 <li><strong>Cloudflare</strong> (Cloudflare, Inc.) : stockage des vidéos du Goal du mois, dans un espace privé situé dans l'Union européenne. Les vidéos ne sont lisibles que par des liens temporaires donnés par notre serveur.</li>
 <li><strong>Resend</strong> (Resend, Inc.) : envoi de l'e-mail contenant le code de connexion.</li>
 <li><strong>Expo</strong> (650 Industries, Inc.) : mises à jour de l'application et transmission des notifications.</li>
@@ -141,10 +158,10 @@ Contact : <a href="mailto:futsalbe.app@gmail.com">futsalbe.app@gmail.com</a></p>
 <p>Pour faire corriger ou retirer une information : <a href="mailto:futsalbe.app@gmail.com">futsalbe.app@gmail.com</a>.</p>
 
 <h2>Vos droits</h2>
-<p>Conformément au RGPD, vous pouvez demander l'accès à vos données, leur rectification, leur effacement, leur portabilité, la limitation du traitement ou vous y opposer, à l'adresse de contact ci-dessus. Vous pouvez retirer votre consentement aux notifications à tout moment (dans l'application ou les réglages du téléphone) et supprimer votre compte Communauté depuis l'application. Vous pouvez aussi introduire une plainte auprès de l'Autorité de protection des données (<a href="https://www.autoriteprotectiondonnees.be/">autoriteprotectiondonnees.be</a>).</p>
+<p>Conformément au RGPD, vous pouvez demander l'accès à vos données, leur rectification, leur effacement, leur portabilité, la limitation du traitement ou vous y opposer, à l'adresse de contact ci-dessus. Vous pouvez retirer votre consentement aux notifications à tout moment (dans l'application ou les réglages du téléphone) , supprimer votre compte Communauté depuis l'application, et effacer vos pronostics depuis l'écran « Pronostics entre amis ». Vous pouvez aussi introduire une plainte auprès de l'Autorité de protection des données (<a href="https://www.autoriteprotectiondonnees.be/">autoriteprotectiondonnees.be</a>).</p>
 
 <h2>Enfants</h2>
-<p>Les scores, la carte et les notifications peuvent être utilisés par tous. La Communauté (compte e-mail, annonces et Goal du mois) est réservée aux personnes de <strong>13 ans et plus</strong> ; en dessous, un parent doit s'en charger.</p>
+<p>Les scores, la carte et les notifications peuvent être utilisés par tous. La Communauté (compte e-mail, annonces et Goal du mois) et les pronostics entre amis (nom de groupe et pseudo vus par d'autres personnes) sont réservés aux personnes de <strong>13 ans et plus</strong> ; en dessous, un parent doit s'en charger.</p>
 
 <h2>Modifications</h2>
 <p>Toute modification de cette politique sera publiée sur cette page, avec sa date.</p>
