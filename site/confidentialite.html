@@ -28,6 +28,7 @@ Contact : <a href="mailto:futsalbe.app@gmail.com">futsalbe.app@gmail.com</a></p>
 <li>Si vous utilisez la <strong>Communauté</strong> (annonces), vous créez un compte avec votre adresse e-mail, et ce que vous publiez est visible des autres utilisateurs.</li>
 <li>Si vous participez au <strong>Goal du mois</strong>, la vidéo de but que vous proposez est vérifiée puis, une fois validée, visible par tous. Voter ne demande pas de compte ; vos votes ne sont jamais montrés à personne.</li>
 <li>Si vous votez pour le <strong>Joueur du match</strong>, seul le nombre de voix de chaque joueur est affiché ; votre vote est effacé à la fin du vote (voir point 11).</li>
+<li>Si vous tenez le <strong>score en direct</strong> des matchs de votre club, votre compte doit être autorisé par Futsal BE ; votre nom et votre e-mail ne sont jamais affichés (voir point 12).</li>
 <li>L'application ne demande <strong>pas</strong> votre position.</li>
 </ul>
 </div>
@@ -105,9 +106,21 @@ Contact : <a href="mailto:futsalbe.app@gmail.com">futsalbe.app@gmail.com</a></p>
 <p><strong>But :</strong> désigner le joueur du match, garantir une seule voix par application et par match (que vous pouvez déplacer jusqu'à la fin du vote) et repérer la triche (votes en masse depuis une même connexion). <strong>Base :</strong> l'exécution du service que vous demandez, et l'intérêt légitime d'un vote équitable.</p>
 <p><strong>Joueurs :</strong> un joueur qui a demandé à ne pas apparaître dans l'application (voir « Données des matchs ») n'est pas proposé au vote et n'apparaît pas dans le résultat.</p>
 
+<h3>12. Score en direct tenu par les clubs (si vous l'utilisez)</h3>
+<p>Un club peut tenir lui-même le score de ses matchs pendant la rencontre. La personne du club se connecte avec son adresse e-mail (le compte du point 5) et demande à Futsal BE l'autorisation pour son équipe. Le score en direct est montré à tous les utilisateurs, à part du résultat officiel, qui le remplace dès sa publication. Aucun nom n'est affiché.</p>
+<table>
+<tr><th>Donnée</th><th>Qui la voit</th><th>Durée</th></tr>
+<tr><td>Votre <strong>demande</strong> : votre compte (adresse e-mail), l'équipe choisie, le rôle au club que vous indiquez (facultatif) et la réponse donnée</td><td>L'éditeur seulement</td><td>Tant que vous gardez l'autorisation. Une demande restée sans réponse est effacée après 60 jours, une demande refusée après 90 jours. Vous pouvez retirer vous-même votre demande ou votre autorisation dans l'application</td></tr>
+<tr><td>Le <strong>score en direct</strong> d'un match : le score, le moment du match et l'heure du dernier envoi</td><td>Tous les utilisateurs de l'application, sans le nom ni l'e-mail de la personne qui l'a envoyé</td><td>Effacé dans les 4 jours qui suivent le match</td></tr>
+<tr><td>Le <strong>journal des envois</strong> : chaque changement de score, avec le compte qui l'a fait et l'heure</td><td>L'éditeur seulement</td><td>30 jours</td></tr>
+<tr><td>Le <strong>signalement</strong> d'un score qui vous semble faux : le match et une empreinte d'un numéro tiré au hasard par l'application et gardé sur votre téléphone (différente pour chaque match). Signaler ne demande pas de compte</td><td>L'éditeur seulement, sous la forme d'un nombre de signalements</td><td>Effacé avec le score</td></tr>
+</table>
+<p><strong>But :</strong> montrer le score pendant le match, réserver l'envoi à des personnes connues du club, et pouvoir corriger ou retirer un score faux. <strong>Base :</strong> l'exécution du service que vous demandez, et l'intérêt légitime d'une information fiable.</p>
+<p>Si vous supprimez votre compte, vos demandes et vos autorisations sont effacées tout de suite ; les scores déjà envoyés restent affichés jusqu'à leur effacement, sans plus aucun lien avec vous.</p>
+
 <h2>Prestataires</h2>
 <ul>
-<li><strong>Supabase</strong> (Supabase, Inc.) : base de données des notifications et de la Communauté, et connexion par e-mail. Les données sont hébergées dans l'Union européenne (Irlande).</li>
+<li><strong>Supabase</strong> (Supabase, Inc.) : base de données (notifications, Communauté, votes, score en direct, statistiques anonymes) et connexion par e-mail. Les données sont hébergées dans l'Union européenne (Irlande).</li>
 <li><strong>Cloudflare</strong> (Cloudflare, Inc.) : stockage des vidéos du Goal du mois, dans un espace privé situé dans l'Union européenne. Les vidéos ne sont lisibles que par des liens temporaires donnés par notre serveur.</li>
 <li><strong>Resend</strong> (Resend, Inc.) : envoi de l'e-mail contenant le code de connexion.</li>
 <li><strong>Expo</strong> (650 Industries, Inc.) : mises à jour de l'application et transmission des notifications.</li>
