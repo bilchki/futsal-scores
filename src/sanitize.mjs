@@ -19,6 +19,22 @@ const club = (v) => {
   return n > 0 ? { club: n } : {};
 };
 
+/** Une couleur telle que le club l'a encodée (« BLEU MARINE », « Orange/Bleu ») ; « NON COMMUNIQUE » ou vide : rien. */
+const colour = (v) => {
+  const s = str(v)?.replace(/\s+/g, ' ');
+  return s && s.length <= 40 && !/^(non\s+communiqu|n\.?\s?c\.?$|\?+$|-+$|\/$)/i.test(s) ? s : null;
+};
+
+/**
+ * Couleurs d'une équipe, lues sur un match : kit = [maillot, short], kit2 = les couleurs de réserve s'il y en a.
+ * Fait sportif public (pour que l'équipe visiteuse sache quelle couleur éviter).
+ */
+const kits = (g, side) => {
+  const main = [colour(g[`${side}_team_jersey_color`]), colour(g[`${side}_team_short_color`])];
+  const spare = [colour(g[`${side}_team_jersey_reserve_color`]), colour(g[`${side}_team_short_reserve_color`])];
+  return { ...(main[0] || main[1] ? { kit: main } : {}), ...(spare[0] || spare[1] ? { kit2: spare } : {}) };
+};
+
 /** 1 = à jouer, 2 = joué, 6 = remis (relevé sur lffs.eu le 11/12/2026). */
 export function gameStatus(g) {
   const hf = int(g.home_forfeit_status_id) ?? 0;
@@ -47,8 +63,8 @@ export function cleanGame(g) {
     time: g.time ? str(g.time).slice(0, 5) : null, // HH:MM
     status,
     forfeit: hf > 0 && af > 0 ? 'both' : hf > 0 ? 'home' : af > 0 ? 'away' : null,
-    home: { id: int(g.home_team_id), name: str(g.home_team_name), short: str(g.home_team_short_name), ...club(g.home_club_reference) },
-    away: { id: int(g.away_team_id), name: str(g.away_team_name), short: str(g.away_team_short_name), ...club(g.away_club_reference) },
+    home: { id: int(g.home_team_id), name: str(g.home_team_name), short: str(g.home_team_short_name), ...club(g.home_club_reference), ...kits(g, 'home') },
+    away: { id: int(g.away_team_id), name: str(g.away_team_name), short: str(g.away_team_short_name), ...club(g.away_club_reference), ...kits(g, 'away') },
     homeScore: withScore ? int(g.home_score) : null,
     awayScore: withScore ? int(g.away_score) : null,
     venue: g.venue_id ? { short: str(g.venue_short_name), name: str(g.venue_name), city: str(g.venue_city) } : null,

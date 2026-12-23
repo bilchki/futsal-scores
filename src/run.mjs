@@ -24,6 +24,7 @@ import { linkTeams } from './link.mjs';
 import { keepMatchIds } from './moved.mjs';
 import { dataSeason, provinceSeason } from './season.mjs';
 import { buildYellow, readYellow } from './jaunes.mjs';
+import { buildPalmares, readPalmares } from './palmares.mjs';
 
 const OUT = process.env.OUT ?? 'public/donnees.json';
 
@@ -87,6 +88,7 @@ await addFlanders(data, previous);
 data.season = dataSeason(data) ?? data.season;
 if (data.season !== previous?.season && previous?.season) console.log(`Saison publiée : ${previous.season} → ${data.season}`);
 await addYellow(data, previous);
+await addPalmares(data, previous);
 const linked = linkTeams(data, previous);
 if (Object.keys(linked).length) console.log(`Équipes reliées (une équipe, deux numéros) : ${Object.entries(linked).map(([p, n]) => `${p} ${n}`).join(', ')}`);
 hide(data);
@@ -132,6 +134,23 @@ async function addYellow(d, prev) {
   } catch (e) {
     if (old) d.yellow = old;
     console.log(`Cartes jaunes LFFS : lecture impossible (${String(e.message).split('\n')[0]}), relevé précédent ${old ? 'gardé' : 'absent'}`);
+  }
+}
+
+/**
+ * Palmarès de l'ABFS publié par la LFFS (src/palmares.mjs) : une page, relue aux passages complets (une fois par semaine)
+ * ou tant qu'aucun palmarès n'est publié. Sinon, ou si la lecture échoue, le précédent est gardé. PALMARES=0 coupe la lecture.
+ */
+async function addPalmares(d, prev) {
+  const old = prev?.palmares ?? null;
+  if (old) d.palmares = old;
+  if (scoresOnly || only || limit || process.env.PALMARES === '0' || (old && !full)) return;
+  try {
+    const p = buildPalmares(await readPalmares(), old, d.updatedAt);
+    if (p) d.palmares = p;
+    console.log(`Palmarès : ${p === old ? 'page illisible, précédent gardé' : `${p?.sections.length ?? 0} listes, ${p?.sections.reduce((n, s) => n + s.rows.length, 0) ?? 0} lignes`}`);
+  } catch (e) {
+    console.log(`Palmarès : lecture impossible (${String(e.message).split('\n')[0]}), précédent ${old ? 'gardé' : 'absent'}`);
   }
 }
 

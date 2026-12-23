@@ -12,6 +12,10 @@ export function compactProvince(p) {
     teams[t.id] ??= { name: t.name, short: t.short };
     // Matricule du club (lffs.eu) : gardé dès qu'une ligne le donne.
     if (t.club && !teams[t.id].club) teams[t.id].club = t.club;
+    // Couleurs des maillots (lffs.eu) : les premières rencontrées, les matchs étant rangés du plus ancien au plus récent
+    // dans chaque série ; un passage qui ne les redonne pas garde celles d'avant.
+    if (t.kit && !teams[t.id].kit) teams[t.id].kit = t.kit;
+    if (t.kit2 && !teams[t.id].kit2) teams[t.id].kit2 = t.kit2;
     return t.id;
   };
   const series = p.series.map((s) => ({

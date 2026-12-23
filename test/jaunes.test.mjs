@@ -93,3 +93,18 @@ test('matricule du club : lu sur les matchs et les classements, gardé avec l’
   const again = compactProvince(expandProvince(p));
   assert.deepEqual(again.teams, p.teams, 'le matricule survit à un passage où la page ne le redonne pas');
 });
+
+test('couleurs des maillots : lues sur un match, gardées avec l’équipe ; « non communiqué » ignoré', () => {
+  const g = cleanGame({
+    id: 1, serie_id: 5, game_status_id: 1, home_team_id: 10, home_team_name: 'FC ALPHA', home_team_short_name: 'ALPHA', away_team_id: 11, away_team_name: 'AS BETA', away_team_short_name: 'BETA',
+    home_team_jersey_color: ' BLEU  MARINE ', home_team_short_color: 'Blanc', home_team_jersey_reserve_color: 'Rouge', home_team_short_reserve_color: null,
+    away_team_jersey_color: 'NON COMMUNIQUE', away_team_short_color: 'NON COMMUNIQUE', away_team_jersey_reserve_color: null,
+  });
+  assert.deepEqual(g.home.kit, ['BLEU MARINE', 'Blanc']);
+  assert.deepEqual(g.home.kit2, ['Rouge', null]);
+  assert.ok(!('kit' in g.away) && !('kit2' in g.away));
+  const p = compactProvince({ id: 'bbw', name: 'x', updatedAt: 'n', series: [{ id: 5, ranking: [], games: [g] }] });
+  assert.deepEqual(p.teams[10], { name: 'FC ALPHA', short: 'ALPHA', kit: ['BLEU MARINE', 'Blanc'], kit2: ['Rouge', null] });
+  assert.deepEqual(compactProvince(expandProvince(p)).teams, p.teams);
+  assert.deepEqual(findForbidden(p), []);
+});
