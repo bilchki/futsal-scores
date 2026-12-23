@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { buildNational } from '../src/rbfa.mjs';
-import { applyLive, knownHalls, mergeKnownHalls, spreadHomeVenues, spreadUsualHalls, usualHalls, venueLookupsDue, venueOf } from '../src/bfl.mjs';
+import { applyLive, knownHalls, mergeKnownHalls, mergeSameAddress, spreadHomeVenues, spreadUsualHalls, usualHalls, venueLookupsDue, venueOf } from '../src/bfl.mjs';
 
 const row = (o) => ({ DIV: '2A', DATE: '27/12/2026', HOUR: '20:00', HOME: 'Thulin', AWAY: 'Dendermonde', RH: '', RA: '', STATUS: '', MD: '11', REGNUMBERHOME: '27605', REGNUMBERAWAY: '27699', ...o });
 const team = (mat) => ({ id: 't', name: 'x', logo: `https://belgianfootball.s3.eu-central-1.amazonaws.com/s3fs-public/rbfa/img/logos/clubs/${mat}.jpg` });
@@ -20,7 +20,9 @@ test('salle déjà connue : pas créée une deuxième fois', () => {
     ['BBB2', { name: 'Hall Lotto Arena', city: 'Mons' }],
   ]);
   // Même salle écrite autrement par la RBFA (mots généraux, accents, majuscules).
-  assert.deepEqual(venueOf({ name: 'Salle Omnisports THULIN', city: 'Thulin' }, known), { code: 'THUL', venue: { name: 'Hall omnisports de Thulin', city: 'Thulin' } });
+  // was : le code que cette fiche donnerait sans la liste des salles connues.
+  const own = venueOf({ name: 'Salle Omnisports THULIN', city: 'Thulin' }).code;
+  assert.deepEqual(venueOf({ name: 'Salle Omnisports THULIN', city: 'Thulin' }, known), { code: 'THUL', venue: { name: 'Hall omnisports de Thulin', city: 'Thulin' }, was: own });
   assert.equal(venueOf({ name: 'Centre Sportif P. Rolin', city: 'Florennes' }, known).code, 'FLOR');
   // Nom fait seulement de mots généraux, autre commune, deux salles connues au même nom : nouvelle salle.
   assert.match(venueOf({ name: 'Hall omnisports', city: 'Jumet' }, known).code, /^VL-/);
@@ -268,11 +270,12 @@ test('salle d’une fiche : adresse gardée, étiquette « Cmp: » retirée, mê
     code: 'JETT',
     venue: { name: 'Salle omnisports', city: 'Jette' },
     address: { street: 'Av. du Comte de Jette 3', zip: '1090' },
+    was: venueOf({ name: 'Salle Omnisports De Jette', city: 'Jette' }).code,
   });
   // Autre numéro, ou deux salles connues à la même adresse : pas de fusion.
   assert.match(venueOf({ name: 'Salle Omnisports De Jette', city: 'Jette', address: 'Avenue du Comte de Jette 30', postalCode: '1090' }, known).code, /^VL-/);
   assert.match(venueOf({ name: 'C.Sp. Forêt De Soignes', city: 'Auderghem', address: 'Chaussée de Wavre 2057', postalCode: '1160' }, known).code, /^VL-/);
-  // Une salle lue sur une fiche (code VL-…) ne sert jamais de référence.
+  // Une salle lue sur une fiche (code VL-…) ne sert jamais de référence par son nom.
   assert.notEqual(venueOf({ name: 'Sporthal Kiel', city: 'Antwerpen 2' }, known).code, 'VL-ABC');
 });
 
@@ -338,4 +341,119 @@ test('salle lue sur une fiche mais déjà connue sous un autre code : une seule 
   const alone = { venues: { 'VL-9': { name: 'Sporthal Kiel', city: 'Antwerpen 2' } }, series: [{ games: [{ id: 1, venue: 'VL-9' }] }] };
   assert.equal(mergeKnownHalls(alone, knownHalls([]), null), 0);
   assert.deepEqual([alone.va, alone.series[0].games[0].venue], [undefined, 'VL-9']);
+});
+
+test('deux salles à la même adresse sous deux codes : une seule salle, la même en Nationale et en Flandre', () => {
+  const g = (id, venue) => ({ id, venue });
+  const nat = {
+    id: 'nat',
+    venues: {
+      'VL-STAD': { name: 'Sportcampus Stadspark Turnhout', city: 'Turnhout', street: 'Parklaan 54', zip: '2300' },
+      'VL-SPOR': { name: 'Sportcampus Sportpark Turnhout', city: 'Turnhout', street: 'PARKLAAN, 54', zip: '2300' },
+      'VL-KIEL': { name: 'Sporthal Kiel', city: 'Antwerpen 2', street: 'Emiel Vloorsstraat 2', zip: '2020' },
+      'VL-NOAD': { name: 'Salle sans adresse', city: 'Turnhout' },
+      'VL-NOZIP': { name: 'Zaal zonder postcode', city: 'Turnhout', street: 'Parklaan 54' },
+      'VL-NR': { name: 'Zaal ander nummer', city: 'Turnhout', street: 'Parklaan 56', zip: '2300' },
+    },
+    series: [{ games: [g(1, 'VL-STAD'), g(2, 'VL-STAD'), g(3, 'VL-SPOR'), g(4, 'VL-KIEL'), g(5, 'VL-NOAD'), g(6, 'VL-NOZIP'), g(7, 'VL-NR'), g(8, null)] }],
+  };
+  const vl = {
+    id: 'vl',
+    venues: { 'VL-SPOR': { name: 'Sportcampus Sportpark Turnhout', city: 'Turnhout', street: 'Parklaan 54', zip: '2300' } },
+    series: [{ games: [g(11, 'VL-SPOR'), g(12, 'VL-SPOR'), g(13, 'VL-SPOR')] }],
+  };
+  // « Sportpark » reçoit le plus de matchs (1 + 3 contre 2) : c'est elle qui reste, dans les deux provinces.
+  assert.equal(mergeSameAddress([nat, vl]), 1);
+  assert.deepEqual(nat.series[0].games.map((x) => x.venue), ['VL-SPOR', 'VL-SPOR', 'VL-SPOR', 'VL-KIEL', 'VL-NOAD', 'VL-NOZIP', 'VL-NR', null]);
+  assert.deepEqual(Object.keys(nat.venues).sort(), ['VL-KIEL', 'VL-NOAD', 'VL-NOZIP', 'VL-NR', 'VL-SPOR']);
+  assert.deepEqual(nat.va, { 'VL-STAD': 'VL-SPOR' });
+  assert.deepEqual([vl.va, vl.series[0].games.map((x) => x.venue)], [undefined, ['VL-SPOR', 'VL-SPOR', 'VL-SPOR']]);
+  // Passage suivant : rien à refaire. Une fiche renomme la salle « Stadspark » : elle revient, et repart vers la salle gardée
+  // (celle qui a déjà servi de salle gardée, même si l'autre recevait plus de matchs).
+  assert.equal(mergeSameAddress([nat, vl]), 0);
+  nat.venues['VL-STAD'] = { name: 'Sportcampus Stadspark Turnhout', city: 'Turnhout', street: 'Parklaan 54', zip: '2300' };
+  for (const x of nat.series[0].games.slice(0, 3)) x.venue = 'VL-STAD';
+  vl.series[0].games.length = 0;
+  delete vl.venues['VL-SPOR'];
+  nat.venues['VL-SPOR'] = { name: 'Sportcampus Sportpark Turnhout', city: 'Turnhout', street: 'Parklaan 54', zip: '2300' };
+  nat.series[0].games.push(g(9, 'VL-SPOR'));
+  assert.equal(mergeSameAddress([nat, vl]), 1);
+  assert.deepEqual([nat.series[0].games.slice(0, 3).map((x) => x.venue), nat.va, nat.venues['VL-STAD']], [['VL-SPOR', 'VL-SPOR', 'VL-SPOR'], { 'VL-STAD': 'VL-SPOR' }, undefined]);
+});
+
+test('même adresse qu’une salle déjà connue : la salle connue reste ; deux salles connues à la même adresse : on ne touche à rien', () => {
+  const nat = {
+    id: 'nat',
+    venues: {
+      SOUM: { name: 'Complexe sportif', city: 'Soumagne', street: 'Avenue de la Coopération 12', zip: '4630' },
+      'VL-SOUM': { name: 'Hall De Soumagne', city: 'Soumagne', street: 'Av. de la Cooperation 12', zip: '4630' },
+      SOI1: { name: 'Forêt de Soignes 1', city: 'Auderghem', street: 'Chaussée de Wavre 2057', zip: '1160' },
+      SOI2: { name: 'Forêt de Soignes 2', city: 'Auderghem', street: 'Chaussée de Wavre 2057', zip: '1160' },
+      'VL-SOI': { name: 'Centre sportif de la Forêt de Soignes', city: 'Auderghem', street: 'Chaussée de Wavre 2057', zip: '1160' },
+    },
+    series: [{ games: [{ id: 1, venue: 'SOUM' }, { id: 2, venue: 'VL-SOUM' }, { id: 3, venue: 'VL-SOUM' }, { id: 4, venue: 'SOI1' }, { id: 5, venue: 'SOI2' }, { id: 6, venue: 'VL-SOI' }] }],
+    va: { 'VL-OLD': 'VL-SOUM' },
+  };
+  assert.equal(mergeSameAddress([nat, null]), 1);
+  assert.deepEqual(nat.series[0].games.map((x) => x.venue), ['SOUM', 'SOUM', 'SOUM', 'SOI1', 'SOI2', 'VL-SOI']);
+  // Trace : la chaîne est raccourcie (VL-OLD → VL-SOUM → SOUM).
+  assert.deepEqual(nat.va, { 'VL-OLD': 'SOUM', 'VL-SOUM': 'SOUM' });
+  assert.deepEqual(Object.keys(nat.venues).sort(), ['SOI1', 'SOI2', 'SOUM', 'VL-SOI']);
+  // Un code redevenu une salle à part entière (autre adresse) sort de la trace.
+  nat.venues['VL-OLD'] = { name: 'Autre salle', city: 'Soumagne', street: 'Rue Haute 1', zip: '4630' };
+  nat.venues['VL-X'] = { name: 'Encore une autre', city: 'Soumagne', street: 'Rue Haute 1', zip: '4630' };
+  nat.series[0].games.push({ id: 7, venue: 'VL-OLD' }, { id: 8, venue: 'VL-OLD' }, { id: 9, venue: 'VL-X' });
+  assert.equal(mergeSameAddress([nat]), 1);
+  assert.deepEqual(nat.va, { 'VL-SOUM': 'SOUM', 'VL-X': 'VL-OLD' });
+});
+
+test('salle déjà publiée, lue sur une fiche : une nouvelle fiche qui la nomme autrement, à la même adresse, la retrouve', () => {
+  const published = [
+    ['VL-WALR', { name: 'Salle Walraevens', city: 'Morlanwelz', street: "Rue de l'Enseignement 1", zip: '7140' }],
+    ['VL-A', { name: 'Zaal A', city: 'Genk', street: 'Sportlaan 4', zip: '3600' }],
+    ['VL-B', { name: 'Zaal B', city: 'Genk', street: 'Sportlaan 4', zip: '3600' }],
+    ['VL-BAY', { name: 'Complex Sportif Lea Bayekula', city: 'Anderlecht', street: 'Rue du Bien-Etre 15', zip: '1070' }],
+    ['BAYU', { name: 'Salle de sports Léa Bayukela', city: 'Anderlecht', street: 'Rue du Bien-Être 15', zip: '1070' }],
+  ];
+  const known = knownHalls(published);
+  const at = (name, city, address, postalCode) => venueOf({ name, city, address, postalCode }, known);
+  // Même adresse, autre nom : la salle déjà publiée, avec son nom.
+  assert.deepEqual(at('Hall Omnisports Morlanwelz', 'Morlanwelz', "Rue de l'Enseignement, 1", '7140'), { code: 'VL-WALR', venue: { name: 'Salle Walraevens', city: 'Morlanwelz' }, address: { street: "Rue de l'Enseignement, 1", zip: '7140' }, was: venueOf({ name: 'Hall Omnisports Morlanwelz', city: 'Morlanwelz' }).code });
+  // Jamais par son nom seul (pas d'adresse sur la fiche) : une salle lue sur une fiche n'est pas une référence par son nom.
+  assert.equal(venueOf({ name: 'Salle Walraevens 2', city: 'Morlanwelz' }, known).code.startsWith('VL-'), true);
+  assert.notEqual(venueOf({ name: 'Salle Walraevens 2', city: 'Morlanwelz' }, known).code, 'VL-WALR');
+  // Deux salles publiées à la même adresse : dans le doute, aucune (elles sont réunies en fin de passage).
+  assert.notEqual(at('Zaal C', 'Genk', 'Sportlaan 4', '3600').code, 'VL-A');
+  assert.notEqual(at('Zaal C', 'Genk', 'Sportlaan 4', '3600').code, 'VL-B');
+  // Une salle connue passe toujours devant une salle lue sur une fiche, quel que soit l'ordre de la liste.
+  assert.equal(at('Sporthal X', 'Anderlecht', 'Rue du Bien-Etre 15', '1070').code, 'BAYU');
+  assert.equal(venueOf({ name: 'Sporthal X', city: 'Anderlecht', address: 'Rue du Bien-Etre 15', postalCode: '1070' }, knownHalls([...published].reverse())).code, 'BAYU');
+});
+
+test('fiche qui nomme une salle déjà connue (même adresse) : le code sous lequel elle était publiée disparaît', async () => {
+  const rows = [row({ DATE: '15/02/2027', MD: '14' }), row({ DATE: '22/02/2027', MD: '15' })];
+  const site = [live({ id: '7546110', startTime: '2027-02-15T20:00:00' }), live({ id: '7546111', startTime: '2027-02-22T20:00:00' })];
+  const known = knownHalls([['THUL', { name: 'Salle communale', city: 'Thulin', street: 'Rue du Hall 12', zip: '7350' }]]);
+  const pass = async (prev, location) => {
+    const nat = buildNational(rows, [], NOW);
+    await applyLive(nat, { '2A': site }, prev, { now: NOW, fetchGoals: async () => sheet(location), venues: true, venueLookups: 5, knownVenues: known });
+    spreadUsualHalls(nat);
+    const merged = mergeKnownHalls(nat, known, prev);
+    return { nat: JSON.parse(JSON.stringify(nat)), merged };
+  };
+  // Publié avant que le robot ne garde les adresses : la fiche ne donnait que le nom, écrit autrement que la salle connue.
+  const old = await pass(null, { name: 'Hall de Thulin', city: 'Thulin' });
+  const code = old.nat.series[0].games[0].venue;
+  assert.match(code, /^VL-/);
+  assert.deepEqual([old.merged, old.nat.va, old.nat.vaSeen], [0, undefined, undefined]);
+  delete old.nat.venues[code].ad;
+  // La fiche relue donne l'adresse : c'est la salle connue. Tous les matchs y passent, l'ancien code est tracé.
+  const next = await pass(old.nat, { name: 'Hall de Thulin', city: 'Thulin', address: 'Rue du Hall, 12', postalCode: '7350' });
+  assert.equal(next.merged, 1);
+  assert.deepEqual(next.nat.series[0].games.map((g) => [g.venue, g.vh]), [['THUL', undefined], ['THUL', 1]]);
+  assert.deepEqual(next.nat.venues, { THUL: { name: 'Salle communale', city: 'Thulin', street: 'Rue du Hall, 12', zip: '7350' } });
+  assert.deepEqual([next.nat.va, next.nat.vaSeen], [{ [code]: 'THUL' }, undefined]);
+  // Passage suivant : rien ne bouge, la trace reste.
+  const after = await pass(next.nat, { name: 'Hall de Thulin', city: 'Thulin', address: 'Rue du Hall, 12', postalCode: '7350' });
+  assert.deepEqual([after.merged, after.nat.va, after.nat.series[0].games.map((g) => g.venue)], [0, { [code]: 'THUL' }, ['THUL', 'THUL']]);
 });

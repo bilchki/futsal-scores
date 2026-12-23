@@ -16,7 +16,7 @@ import { planEvents } from './notify.mjs';
 import { applyGeo, loadGeo } from './geo.mjs';
 import { fetchFlanders, fetchNational } from './rbfa.mjs';
 import { addScorers } from './buteurs.mjs';
-import { addLive, BFL_SERIES, dropFutureScores, knownHalls, MAX_DETAILS_CATCHUP_VL, MAX_VENUE_CATCHUP, MAX_VENUE_LOOKUPS, mergeKnownHalls, spreadHomeVenues, spreadUsualHalls } from './bfl.mjs';
+import { addLive, BFL_SERIES, dropFutureScores, knownHalls, MAX_DETAILS_CATCHUP_VL, MAX_VENUE_CATCHUP, MAX_VENUE_LOOKUPS, mergeKnownHalls, mergeSameAddress, spreadHomeVenues, spreadUsualHalls } from './bfl.mjs';
 import { applyLogos, readLogos } from './logos.mjs';
 import { pendingByProvince } from './gate.mjs';
 import { hidePlayers, parseHidden } from './hide.mjs';
@@ -74,6 +74,13 @@ const captured = await scrapeAll({ full, only, limit, plan });
 const { data, report } = merge(previous, captured, new Date().toISOString(), { complete: !scoresOnly });
 await addNational(data, previous);
 await addFlanders(data, previous);
+{
+  // Une même salle sous deux codes, à la même adresse (Nationale et Flandre ensemble) : une seule salle.
+  // Une province gardée telle quelle (lecture impossible à ce passage) n'est pas touchée.
+  const before = new Set(previous?.provinces ?? []);
+  const sameAddress = mergeSameAddress(data.provinces.filter((p) => (p.id === 'nat' || p.id === 'vl') && !before.has(p)));
+  if (sameAddress) console.log(`Salles réunies (même adresse sous deux codes) : ${sameAddress}`);
+}
 // Une même équipe avec deux numéros (coupe et championnat, 1re et 2e phase) : un seul numéro partout.
 // Saison publiée : celle des matchs, toutes provinces comprises (src/season.mjs).
 data.season = dataSeason(data) ?? data.season;
@@ -155,7 +162,7 @@ async function addFlanders(d, prev) {
 /**
  * Salles déjà connues, pour reconnaître celles que les fiches de match nomment : lffs.eu (avec l'adresse officielle
  * des salles de Bruxelles et du Brabant, data/salles-adresses.json), la liste tenue à la main (data/salles-nationale.json)
- * et les salles nationales déjà publiées (avec l'adresse lue sur une fiche).
+ * et les salles de la Nationale et de la Flandre déjà publiées (avec l'adresse lue sur une fiche).
  */
 function knownList(d, prev) {
   const read = (f) => JSON.parse(fs.readFileSync(new URL(f, import.meta.url), 'utf8'));
@@ -172,8 +179,8 @@ function knownList(d, prev) {
       list.push([code, here ? { name: v.name, city: v.city, street: `${a.street} ${a.number ?? ''}`.trim(), zip: a.postalCode } : v]);
     }
   }
-  const nat = (prev?.provinces ?? []).find((p) => p.id === 'nat');
-  return [...list, ...Object.entries(homes.venues ?? {}), ...Object.entries(nat?.venues ?? {})];
+  const published = (prev?.provinces ?? []).filter((p) => p.id === 'nat' || p.id === 'vl').flatMap((p) => Object.entries(p.venues ?? {}));
+  return [...list, ...Object.entries(homes.venues ?? {}), ...published];
 }
 
 /** Futsal national (RBFA) : ajouté seulement avec NATIONALE=1. En cas d'échec, la version précédente est gardée. */

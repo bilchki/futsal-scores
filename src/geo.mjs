@@ -31,14 +31,24 @@ export function loadGeo(file = GEO_FILE) {
   }
 }
 
-/** Ajoute geo aux salles connues du cache (ne modifie que les salles, renvoie le nombre de salles placées). */
+const PRECISION = { a: 0, s: 1, c: 2 };
+const placedAt = (g) => !!g && Number.isFinite(g.lat) && Number.isFinite(g.lng);
+
+/**
+ * Ajoute geo aux salles connues du cache (ne modifie que les salles, renvoie le nombre de salles placées).
+ * Salle réunie avec une autre (va : ancien code → code gardé, src/bfl.mjs) : la position trouvée sous l'ancien code
+ * vaut pour la salle gardée, tant que le cache n'en a pas d'aussi précise sous son propre code.
+ */
 export function applyGeo(data, geo) {
   let placed = 0;
   const shared = sharedCodes(data);
   for (const p of data?.provinces ?? []) {
+    const old = new Map();
+    for (const [from, to] of Object.entries(p.va ?? {})) old.set(to, [...(old.get(to) ?? []), from]);
     for (const [code, v] of Object.entries(p.venues ?? {})) {
-      const g = geo[geoKey(code, v.city, shared)];
-      if (g && Number.isFinite(g.lat) && Number.isFinite(g.lng)) {
+      const found = [geo[geoKey(code, v.city, shared)], ...(old.get(code) ?? []).map((c) => geo[c])].filter(placedAt);
+      const g = found.sort((a, b) => (PRECISION[a.precision] ?? 3) - (PRECISION[b.precision] ?? 3))[0];
+      if (g) {
         v.geo = [Math.round(g.lat * 1e5) / 1e5, Math.round(g.lng * 1e5) / 1e5, g.precision];
         placed++;
       } else if (shared.has(code)) {

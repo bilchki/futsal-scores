@@ -28,3 +28,25 @@ test('code de salle partagé par deux villes : chaque ville a sa position, jamai
   applyGeo(data, { 'FLOR@florenville': { lat: 49.7, lng: 5.31, precision: 'c' } });
   assert.deepEqual(data.provinces[0].venues.FLOR.geo, [49.7, 5.31, 'c']);
 });
+
+test('salle réunie avec une autre : la salle gardée prend la position trouvée sous l\'ancien code', () => {
+  const data = { provinces: [{
+    id: 'nat',
+    venues: { 'VL-KEPT': { name: 'Hall', city: 'Turnhout' }, SOUM: { name: 'Complexe sportif', city: 'Soumagne' }, AAA: { name: 'Salle', city: 'Jette' } },
+    va: { 'VL-OLD1': 'VL-KEPT', 'VL-OLD2': 'SOUM', 'VL-OLD3': 'SOUM', 'VL-OLD4': 'AAA' },
+  }] };
+  const n = applyGeo(data, {
+    'VL-OLD1': { lat: 51.32, lng: 4.94, precision: 's' },
+    SOUM: { lat: 50.61, lng: 5.74, precision: 'c' },
+    'VL-OLD2': { lat: 50.6, lng: 5.7, precision: 'c' },
+    'VL-OLD3': { lat: 50.62, lng: 5.75, precision: 'a' },
+    AAA: { lat: 50.88, lng: 4.32, precision: 's' },
+    'VL-OLD4': { lat: 1, lng: 1, precision: 's' },
+  });
+  assert.equal(n, 3);
+  // Pas de position sous le code gardé : celle de l'ancien code.
+  assert.deepEqual(data.provinces[0].venues['VL-KEPT'].geo, [51.32, 4.94, 's']);
+  // Position plus précise sous un ancien code : elle passe devant ; à précision égale, celle du code gardé reste.
+  assert.deepEqual(data.provinces[0].venues.SOUM.geo, [50.62, 5.75, 'a']);
+  assert.deepEqual(data.provinces[0].venues.AAA.geo, [50.88, 4.32, 's']);
+});

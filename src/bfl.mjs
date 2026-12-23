@@ -126,7 +126,8 @@ const addressKey = (street, zip) => {
  * quand le site de la RBFA la nomme. list : [[code, { name, city, street?, zip? }], …]. Une salle est reconnue
  * par son nom dans sa commune, sinon par son adresse (code postal, numéro, rue). Deux salles au même nom dans la
  * même commune, ou à la même adresse : aucune des deux n'est reprise (dans le doute, on ne fusionne pas).
- * Les salles lues sur une fiche (codes VL-…) ne servent jamais de référence.
+ * Une salle lue sur une fiche (code VL-…) ne sert de référence que par son adresse, jamais par son nom, et jamais
+ * devant une salle connue : une fiche qui nomme autrement une salle déjà publiée, à la même adresse, la retrouve.
  */
 export function knownHalls(list) {
   const index = new Map();
@@ -135,10 +136,19 @@ export function knownHalls(list) {
     const seen = index.get(k);
     index.set(k, seen === undefined || seen?.code === code ? { code, venue: { name: v.name, city: v.city ?? null } } : null);
   };
+  const sheets = [];
   for (const [code, v] of list ?? []) {
-    if (String(code).startsWith('VL-')) continue;
+    if (String(code).startsWith('VL-')) {
+      sheets.push([code, v]);
+      continue;
+    }
     add(hallKey(v?.name, v?.city), code, v);
     add(addressKey(v?.street, v?.zip), code, v);
+  }
+  const taken = new Set(index.keys());
+  for (const [code, v] of sheets) {
+    const k = addressKey(v?.street, v?.zip);
+    if (k && !taken.has(k)) add(k, code, v);
   }
   return index;
 }
@@ -146,7 +156,9 @@ const findKnown = (known, name, city, street, zip) => known?.get(hallKey(name, c
 
 /**
  * Salle d'une fiche de match : celle déjà connue si c'est la même (known), sinon un code stable VL-… ;
- * { code, venue: { name, city }, address?: { street, zip? } } ou null. L'adresse est celle de la fiche (rue et numéro, code postal).
+ * { code, venue: { name, city }, address?: { street, zip? }, was? } ou null. L'adresse est celle de la fiche (rue et
+ * numéro, code postal). was : pour une salle connue, le code VL-… que cette fiche donnerait sans la liste des salles
+ * connues (c'est sous ce code qu'elle a pu être publiée avant d'être reconnue).
  */
 export function venueOf(location, known = null) {
   const raw = String(location?.name ?? '').replace(/\s+/g, ' ').trim();
@@ -155,8 +167,6 @@ export function venueOf(location, known = null) {
   const street = String(location?.address ?? '').replace(/\s+/g, ' ').trim();
   const zip = String(location?.postalCode ?? '').trim();
   const address = street ? { address: { street, ...(/^\d{4}$/.test(zip) ? { zip } : {}) } } : {};
-  const same = findKnown(known, raw, city, street, zip);
-  if (same) return { ...same, ...address };
   // Le code vient du nom tel que la fédération l'écrit : il ne change pas quand on nettoie le nom publié.
   let h = 2166136261;
   const key = `${raw}|${city ?? ''}`.toLowerCase();
@@ -164,7 +174,18 @@ export function venueOf(location, known = null) {
     h ^= key.charCodeAt(i);
     h = Math.imul(h, 16777619);
   }
-  return { code: `VL-${(h >>> 0).toString(36).toUpperCase()}`, venue: { name: hallName(raw), city }, ...address };
+  const own = `VL-${(h >>> 0).toString(36).toUpperCase()}`;
+  const same = findKnown(known, raw, city, street, zip);
+  if (same) return { ...same, ...address, ...(same.code !== own ? { was: own } : {}) };
+  return { code: own, venue: { name: hallName(raw), city }, ...address };
+}
+
+/** Fiche qui nomme une salle déjà connue : on note le code qu'elle aurait donné (lu par mergeKnownHalls, jamais publié). */
+function noteKnown(prov, v) {
+  if (!v?.was) return;
+  // Note de travail, cachée : elle ne peut pas partir dans les données publiées, même sans mergeKnownHalls.
+  if (!prov.vaSeen) Object.defineProperty(prov, 'vaSeen', { value: {}, enumerable: false, configurable: true, writable: true });
+  prov.vaSeen[v.was] = { code: v.code, venue: v.venue };
 }
 
 /** Salle gardée d'un passage à l'autre : tout sauf sa position (remise à chaque passage, src/geo.mjs). */
@@ -189,26 +210,115 @@ function keepAddress(hall, address, day) {
 /**
  * Salles lues sur les fiches (codes VL-…) qui sont en fait une salle déjà connue (lffs.eu, liste tenue à la main) :
  * leurs matchs passent au code connu et l'adresse lue suit, pour ne pas avoir deux fois la même salle.
+ * Même chose pour une salle qu'une fiche lue à ce passage vient de nommer (prov.vaSeen, voir noteKnown) : le code
+ * sous lequel elle était publiée jusque-là disparaît.
  * prov.va garde « ancien code → code gardé » : ce changement de code n'est pas un changement de salle (src/notify.mjs).
  * Renvoie le nombre de salles réunies à ce passage.
  */
 export function mergeKnownHalls(prov, known, prev = null) {
   const fresh = {};
-  for (const [code, v] of Object.entries(prov?.venues ?? {})) {
-    if (!code.startsWith('VL-')) continue;
-    v.name = hallName(v.name);
-    const same = findKnown(known, v.name, v.city, v.street, v.zip);
-    if (!same || same.code === code) continue;
+  const merge = (code, same) => {
     fresh[code] = same.code;
+    const v = prov.venues?.[code];
+    if (!v) return;
     const keep = (prov.venues[same.code] ??= { ...same.venue });
     if (v.street && !keep.street) keepAddress(keep, v);
     delete prov.venues[code];
+  };
+  for (const [code, same] of Object.entries(prov?.vaSeen ?? {})) {
+    if (code !== same.code && (prov.venues?.[code] || prev?.venues?.[code])) merge(code, same);
   }
-  const n = Object.keys(fresh).length;
-  if (n) for (const s of prov.series ?? []) for (const g of s.games ?? []) if (g.venue && fresh[g.venue]) g.venue = fresh[g.venue];
-  const va = { ...(prev?.va ?? {}), ...fresh };
+  if (prov) delete prov.vaSeen;
+  for (const [code, v] of Object.entries(prov?.venues ?? {})) {
+    if (!code.startsWith('VL-') || !prov.venues[code]) continue;
+    v.name = hallName(v.name);
+    const same = findKnown(known, v.name, v.city, v.street, v.zip);
+    if (same && same.code !== code) merge(code, same);
+  }
+  repoint(prov, fresh);
+  aliasTrace(prov, prev?.va, fresh);
+  return Object.keys(fresh).length;
+}
+
+/** Matchs des salles réunies : ils passent au code gardé (en suivant une chaîne A → B → C jusqu'au bout). */
+function repoint(prov, fresh) {
+  if (!Object.keys(fresh).length) return;
+  const end = (code) => {
+    let c = code;
+    for (let i = 0; i < 8 && fresh[c] !== undefined && fresh[c] !== c; i++) c = fresh[c];
+    return c;
+  };
+  for (const s of prov.series ?? []) for (const g of s.games ?? []) if (g.venue && fresh[g.venue]) g.venue = end(g.venue);
+}
+
+/**
+ * Trace des codes de salle réunis (prov.va) : ancien code → code gardé aujourd'hui. Une chaîne (A → B, puis B → C)
+ * est raccourcie (A → C et B → C) ; un code redevenu une salle à part entière sort de la trace.
+ */
+function aliasTrace(prov, before, fresh) {
+  const all = { ...(before ?? {}), ...fresh };
+  // Un code qui est aujourd'hui une salle de la province n'est plus un ancien code : il ne mène nulle part.
+  for (const k of Object.keys(all)) if (prov.venues?.[k]) delete all[k];
+  const end = (code) => {
+    let c = code;
+    for (let i = 0; i < 8 && all[c] !== undefined && all[c] !== c; i++) c = all[c];
+    return c;
+  };
+  const va = {};
+  for (const k of Object.keys(all)) {
+    const to = end(k);
+    if (to !== k) va[k] = to;
+  }
   if (Object.keys(va).length) prov.va = va;
-  return n;
+  else delete prov.va;
+}
+
+/**
+ * Deux salles à la même adresse (code postal, numéro, rue) sous deux codes, dont au moins un lu sur une fiche
+ * (VL-…) : une seule salle, la même dans toutes les provinces données (Nationale et Flandre ensemble).
+ * Salle gardée : la salle déjà connue (code de lffs.eu ou de la liste tenue à la main) s'il y en a exactement une
+ * à cette adresse ; sinon celle qui a déjà servi de salle gardée, puis celle qui reçoit le plus de matchs, puis le
+ * plus petit code. Deux salles connues à la même adresse ne sont jamais réunies : dans le doute, on ne touche à rien.
+ * Renvoie le nombre de codes réunis.
+ */
+export function mergeSameAddress(provs) {
+  const list = (provs ?? []).filter(Boolean);
+  const key = new Map(); // code → clé de son adresse (la première province qui la connaît)
+  const games = new Map(); // code → nombre de matchs, toutes provinces
+  for (const p of list) {
+    for (const s of p.series ?? []) for (const g of s.games ?? []) if (g.venue) games.set(g.venue, (games.get(g.venue) ?? 0) + 1);
+    for (const [code, v] of Object.entries(p.venues ?? {})) {
+      const k = addressKey(v?.street, v?.zip);
+      if (k && !key.has(code)) key.set(code, k);
+    }
+  }
+  const groups = new Map();
+  for (const [code, k] of key) groups.set(k, [...(groups.get(k) ?? []), code]);
+  const kept = new Set(list.flatMap((p) => Object.values(p.va ?? {})));
+  const to = {};
+  for (const codes of groups.values()) {
+    if (codes.length < 2) continue;
+    const known = codes.filter((c) => !c.startsWith('VL-'));
+    if (known.length > 1) continue;
+    const rank = (c) => (kept.has(c) ? 0 : 1);
+    const keep = known[0] ?? [...codes].sort((a, b) => rank(a) - rank(b) || (games.get(b) ?? 0) - (games.get(a) ?? 0) || (a < b ? -1 : 1))[0];
+    for (const c of codes) if (c !== keep) to[c] = keep;
+  }
+  const merged = new Set();
+  for (const p of list) {
+    const fresh = {};
+    for (const [code, keep] of Object.entries(to)) {
+      if (!p.venues?.[code]) continue;
+      p.venues[keep] ??= hallEntry(list.map((x) => x.venues?.[keep]).find(Boolean));
+      delete p.venues[code];
+      fresh[code] = keep;
+      merged.add(code);
+    }
+    if (!Object.keys(fresh).length) continue;
+    repoint(p, fresh);
+    aliasTrace(p, p.va, fresh);
+  }
+  return merged.size;
 }
 
 /** Fiches de match lues au plus par passage (une requête par seconde) : 60 en temps normal, 120 en rattrapage
@@ -855,6 +965,7 @@ export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, m
       // Jamais à la place d'une salle de la liste tenue à la main (codes NAT-… ou lffs.eu, sans g.vs).
       const v = venues && !Array.isArray(res) && (!g.venue || g.vs || String(g.venue).startsWith('VL-')) ? venueOf(res?.location, knownVenues) : null;
       if (v) {
+        noteKnown(nat, v);
         nat.venues[v.code] ??= { ...v.venue };
         g.venue = v.code;
         // Lue sur la fiche : gardée au passage suivant, et source de la salle habituelle de l'équipe.
@@ -918,6 +1029,7 @@ export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, m
         report.venuesAsked++;
         const asked = nat.venues?.[g.venue ?? wanted.get(g)] ?? null;
         const v = Array.isArray(res) ? null : venueOf(res?.location, knownVenues);
+        noteKnown(nat, v);
         if (g.venue && !g.vs && !String(g.venue).startsWith('VL-')) {
           // Salle de la liste tenue à la main : jamais remplacée. On ne prend que son adresse, si la fiche nomme bien
           // cette salle, ou une salle de la même commune (c'est le match à domicile de cette équipe : même endroit,
