@@ -236,13 +236,58 @@ test('composition d\'un match : joueurs alignés et remplaçants, sans doublon, 
   const { lineupOf } = await import('../src/bfl.mjs');
   const detail = {
     lineup: [
-      { home: { firstName: 'Rafael', lastName: 'Sanna  Morais', shirtNumber: '10' }, away: { firstName: 'Mohamed', lastName: 'Chouaa', shirtNumber: 7 } },
+      { home: { firstName: 'Rafael', lastName: 'Sanna  Morais', shirtNumber: '10', badges: '(C)' }, away: { firstName: 'Mohamed', lastName: 'Chouaa', shirtNumber: 7, badges: '(GK)' } },
       { home: { firstName: 'Rafael', lastName: 'Sanna Morais', shirtNumber: '10' }, away: null },
     ],
     substitutes: [{ home: null, away: { firstName: '', lastName: 'Shkodra', shirtNumber: '' } }],
     staffLineup: [{ home: { firstName: 'Coach', lastName: 'X', function: 'T1' } }],
   };
-  assert.deepEqual(lineupOf(detail), [[0, 'R. Sanna Morais', 10], [1, 'M. Chouaa', 7], [1, 'Shkodra', null]]);
+  assert.deepEqual(lineupOf(detail), [[0, 'R. Sanna Morais', 10, 0], [1, 'M. Chouaa', 7, 1], [1, 'Shkodra', null, 0]]);
+  // Gardien et capitaine à la fois.
+  assert.equal(lineupOf({ lineup: [{ home: { firstName: 'A', lastName: 'Un', badges: '(GK) (C)' } }] })[0][3], 1);
+});
+
+test('marque « gardien » : rattrapage dans un passage, buts et cartons intacts, arrêt si le site refuse', async () => {
+  const first = nat([row()]);
+  await applyLive(first, { '2A': [live()] }, null, { now: NOW, fetchGoals: async () => ({ goals: SHEET, cards: [[3, 1, 'J. El Madani', 'Y']], lineup: [[0, 'A. Ben', 1, 1], [1, 'J. El Madani', 9, 0]] }) });
+  const prev = JSON.parse(JSON.stringify(first));
+  // Données publiées avant la marque : compositions à 3 éléments.
+  for (const g of prev.series[0].games) g.lineup = g.lineup.map((e) => e.slice(0, 3));
+  const run = async (fetchGoals, opts = {}) => {
+    const n = nat([row()]);
+    const asked = [];
+    const r = await applyLive(n, { '2A': [] }, prev, { now: NOW, keeperPause: 0, ...opts, fetchGoals: async (id) => { asked.push(id); return fetchGoals(id); } });
+    return { n, r, asked };
+  };
+  const ok = await run(async () => ({ goals: [], cards: [], lineup: [[0, 'A. Ben', 1, 1], [1, 'J. El Madani', 9, 0]] }));
+  assert.deepEqual([ok.asked, ok.r.keepersRead, ok.r.keepersWaiting], [['7546004'], 1, 0]);
+  assert.deepEqual(game(ok.n).lineup, [[0, 'A. Ben', 1, 1], [1, 'J. El Madani', 9, 0]]);
+  assert.deepEqual([game(ok.n).goals.length, game(ok.n).cards.length], [21, 1], 'buts et cartons déjà publiés gardés');
+  // Déjà relue : plus aucune demande au passage suivant.
+  const again = nat([row()]);
+  let asked = 0;
+  await applyLive(again, { '2A': [] }, JSON.parse(JSON.stringify(ok.n)), { now: NOW, keeperPause: 0, fetchGoals: async () => { asked++; return SHEET; } });
+  assert.equal(asked, 0);
+  // Le site refuse : rien n'est perdu, la fiche attend un prochain passage.
+  const ko = await run(async () => { throw new Error('HTTP 403'); });
+  assert.deepEqual([ko.r.keepersRead, ko.r.keepersWaiting, ko.r.keeperError], [0, 1, 'HTTP 403']);
+  assert.deepEqual(game(ko.n).lineup, [[0, 'A. Ben', 1], [1, 'J. El Madani', 9]]);
+  // Limite à zéro : aucune lecture.
+  assert.equal((await run(async () => SHEET, { keeperReads: 0 })).asked.length, 0);
+});
+
+test('marque « gardien » : feuilles déjà publiées relues une seule fois, sans rien perdre', async () => {
+  const { withKeepers, keeperUnread } = await import('../src/bfl.mjs');
+  const old = [[0, 'A. Un', 1], [0, 'B. Deux', 7], [1, 'C. Trois', null]];
+  assert.equal(keeperUnread({ lineup: old }), true);
+  const done = withKeepers(old, [[0, 'A. Un', 12, 1], [0, 'B. Deux', 7, 0], [1, 'Z. Autre', 3, 1]]);
+  // Mêmes joueurs et mêmes numéros ; le joueur absent de la feuille relue reste inconnu (null).
+  assert.deepEqual(done, [[0, 'A. Un', 1, 1], [0, 'B. Deux', 7, 0], [1, 'C. Trois', null, null]]);
+  assert.equal(keeperUnread({ lineup: done }), false);
+  // Feuille vide à la relecture : rien n'est perdu, et on ne relit plus.
+  assert.deepEqual(withKeepers(old, []), old.map((e) => [...e, null]));
+  assert.equal(keeperUnread({ lineup: [] }), false);
+  assert.equal(keeperUnread({}), false);
 });
 
 test('match à venir avec un score (arrêté puis reprogrammé) : remis à jouer, sans feuille', async () => {

@@ -327,6 +327,9 @@ export const MAX_DETAILS = 60;
 export const MAX_DETAILS_CATCHUP = 120;
 /** Fiches déjà lues, relues seulement pour les cartons / la composition : limite à part (lecture courte, 1 s chacune). */
 export const MAX_REFILLS = 250;
+/** Fiches relues une seule fois pour la marque « gardien » : peu par passage, 3 s entre deux (rattrapage lent). */
+export const MAX_KEEPER_READS = 40;
+export const KEEPER_PAUSE_MS = 3000;
 /** Rattrapage de la Flandre (beaucoup de matchs de jeunes) : plus de fiches par passage, toujours 1 par seconde. */
 export const MAX_DETAILS_CATCHUP_VL = 150;
 /** Feuille qui ne colle pas au score : relue une fois par jour pendant ce nombre de jours (la RBFA corrige souvent après coup). */
@@ -579,9 +582,15 @@ export function cardsOf(detail) {
   return out.sort((a, b) => (a[0] ?? 99) - (b[0] ?? 99));
 }
 
+/** Marque « (GK) » de la feuille officielle (champ « badges » ; « (C) » = capitaine, ignoré). */
+const isKeeper = (p) => /\bGK\b/i.test(String(p?.badges ?? ''));
+
 /**
- * Composition d'un match (joueurs alignés, pas le staff) : [[côté 0 domicile | 1 extérieur, nom court, numéro]].
+ * Composition d'un match (joueurs alignés, pas le staff) :
+ * [[côté 0 domicile | 1 extérieur, nom court, numéro, gardien 1 | 0]].
  * Sert aux fiches joueurs (matchs joués). Séries seniors seulement (comme les cartons).
+ * Le 4e élément n'existe que depuis décembre 2026 : une entrée à 3 éléments vient d'une lecture plus ancienne
+ * (gardien inconnu) ; null = feuille relue sans retrouver ce joueur (gardien inconnu, on ne relit plus).
  */
 export function lineupOf(detail) {
   const out = [];
@@ -593,10 +602,22 @@ export function lineupOf(detail) {
       if (!name || seen.has(`${side}|${name}`)) continue;
       seen.add(`${side}|${name}`);
       const n = Number.parseInt(p.shirtNumber, 10);
-      out.push([side, name, Number.isFinite(n) ? n : null]);
+      out.push([side, name, Number.isFinite(n) ? n : null, isKeeper(p) ? 1 : 0]);
     }
   }
   return out;
+}
+
+/** Composition publiée avant qu'on lise la marque « gardien » : à relire une seule fois. */
+export const keeperUnread = (g) => Array.isArray(g?.lineup) && g.lineup.some((e) => e.length < 4);
+
+/**
+ * Reporte la marque « gardien » d'une feuille relue sur la composition déjà publiée, sans rien retirer ni ajouter :
+ * mêmes joueurs, mêmes numéros. Joueur absent de la feuille relue (ou feuille vide) : null (inconnu).
+ */
+export function withKeepers(lineup, fresh) {
+  const gk = new Map((fresh ?? []).map((e) => [`${e[0]}|${e[1]}`, e[3] === 1 ? 1 : e[3] === 0 ? 0 : null]));
+  return lineup.map((e) => (e.length >= 4 ? e : [e[0], e[1], e[2] ?? null, gk.get(`${e[0]}|${e[1]}`) ?? null]));
 }
 
 /**
@@ -791,13 +812,14 @@ export function keepPreviousRanking(s, prev) {
 
 const byDate = (a, b) => `${a.date} ${a.time ?? ''}`.localeCompare(`${b.date} ${b.time ?? ''}`);
 
-export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, maxDetails = MAX_DETAILS, venues = false, venueLookups = 0, venueCatchup = 0, knownVenues = null } = {}) {
+export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, maxDetails = MAX_DETAILS, venues = false, venueLookups = 0, venueCatchup = 0, knownVenues = null, keeperReads = MAX_KEEPER_READS, keeperPause = KEEPER_PAUSE_MS } = {}) {
   const prevGames = new Map();
   for (const s of prevNat?.series ?? []) for (const g of s.games ?? []) prevGames.set(g.id, g);
   const report = { scores: 0, kept: 0, unmatched: 0, pendingRead: 0, lineupsAsked: 0, goalsRead: 0, goalsKept: 0, cardsRead: 0, scorers: [], cards: [] };
   const queue = [];
   const rechecks = [];
   const refills = [];
+  const keepers = [];
   const codeOf = Object.fromEntries([...(nat.keys ?? new Map()).values()].map((k) => [k.code, true]));
 
   for (const s of nat.series) {
@@ -915,6 +937,9 @@ export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, m
         } else if (wantCards && (!g.cards || !g.lineup) && (rid.has(g.id) || g.rid)) {
           // Fiche déjà lue avant qu'on garde les cartons / la composition : relue une fois pour eux.
           refills.push({ g, id: rid.get(g.id) ?? g.rid, cards: true, cardsOnly: true });
+        } else if (wantCards && keeperUnread(g) && (rid.has(g.id) || g.rid)) {
+          // Composition lue avant la marque « gardien » : relue une seule fois, pour cette marque seulement.
+          keepers.push({ g, id: rid.get(g.id) ?? g.rid });
         }
       } else if (rid.has(g.id) || g.rid) {
         queue.push({ g, id: rid.get(g.id) ?? g.rid, cards: wantCards });
@@ -1005,6 +1030,26 @@ export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, m
     } catch (e) {
       report.error = e.message;
       break;
+    }
+  }
+  // Marque « gardien » des feuilles déjà publiées : à part, lentement, et seulement si tout le reste a répondu.
+  // On ne touche qu'au 4e élément des compositions : buts, cartons, joueurs et numéros restent ceux déjà publiés.
+  report.keepersRead = 0;
+  report.keepersWaiting = keepers.length;
+  if (!report.error) {
+    keepers.sort((a, b) => `${b.g.date} ${b.g.time ?? ''}`.localeCompare(`${a.g.date} ${a.g.time ?? ''}`));
+    for (const { g, id } of keepers.slice(0, Math.max(0, keeperReads))) {
+      try {
+        if (keeperPause) await new Promise((r) => setTimeout(r, keeperPause));
+        const res = await fetchGoals(id);
+        g.lineup = withKeepers(g.lineup, Array.isArray(res) ? [] : (res?.lineup ?? []));
+        report.keepersRead++;
+        report.keepersWaiting--;
+      } catch (e) {
+        // Le site refuse ou ne répond pas : on s'arrête là, le reste attendra un prochain passage.
+        report.keeperError = e.message;
+        break;
+      }
     }
   }
   report.waiting = Math.max(0, queue.length - maxDetails);
@@ -1319,7 +1364,8 @@ export async function addLive(nat, prevNat, season, now, { recentOnly = false, f
         ` ; gardien : ${r.rechecked} feuille(s) relue(s), ${r.fixed} corrigée(s)` +
         `${r.venuesAsked ? ` ; salles : ${r.venuesFound} lue(s) sur ${r.venuesAsked} fiche(s) de matchs à venir${r.venuesWaiting ? `, ${r.venuesWaiting} en attente` : ''}${r.venuesOther?.length ? ` ; liste tenue à la main à relire : ${r.venuesOther.join(' | ')}` : ''}` : ''}` +
         `${r.error ? ` (arrêt : ${r.error})` : ''} ; buteurs : ${r.scorers.join(', ') || 'aucune série complète'}` +
-        ` ; cartons : ${r.cards.join(', ') || 'aucune série complète'} (${r.cardsRead} fiche(s) relue(s) pour eux)`,
+        ` ; cartons : ${r.cards.join(', ') || 'aucune série complète'} (${r.cardsRead} fiche(s) relue(s) pour eux)` +
+        `${r.keepersRead || r.keepersWaiting ? ` ; gardiens de but : ${r.keepersRead} feuille(s) relue(s), ${r.keepersWaiting} en attente${r.keeperError ? ` (arrêt : ${r.keeperError})` : ''}` : ''}`,
     );
     return r;
   } catch (e) {
