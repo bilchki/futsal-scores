@@ -8,6 +8,8 @@
  *    entre 8 h et 23 h → relevé si les données ont plus de 2 h ;
  *  - un match de D1 ou D2 seniors commence dans moins de 75 min (ou vient de commencer) et la composition
  *    des deux équipes n'est pas connue → relevé si les données ont plus de 12 min ;
+ *  - un vote du Goal du mois vient de se terminer (dimanche ou dernier jour du mois, 20 h) et aucun relevé
+ *    n'a eu lieu depuis → relevé tout de suite : c'est lui qui désigne le vainqueur ou passe à la semaine suivante ;
  *  - sinon → seulement si les données ont plus de 14 h (calendrier, classements, rattrapage).
  * Heures de Bruxelles (les matchs sont publiés en heure locale).
  */
@@ -48,6 +50,21 @@ export const isQuiet = (now = new Date()) => {
 // pour être relu aux passages suivants et corrigé s'il change.
 export const waiting = (g) => g.prov === 1 || ((g.status === 'prevu' || g.status === 'a-confirmer') && g.hs == null && g.as == null);
 
+const VOTE_END = 20 * 60;
+/**
+ * Minutes depuis la dernière fin de vote du Goal du mois (heure de Bruxelles) : 20 h chaque dimanche jusqu'à
+ * 7 jours avant la fin du mois, puis le dernier jour du mois. Même calendrier que goal_round_ends (base de l'app).
+ */
+export function minutesSinceVoteEnd(now = new Date()) {
+  const b = brussels(now);
+  const today = Date.parse(`${b.date}T00:00:00Z`);
+  for (let back = b.minutes >= VOTE_END ? 0 : 1; ; back++) {
+    const d = new Date(today - back * 86400000);
+    const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+    if (d.getUTCDate() === last || (d.getUTCDay() === 0 && d.getUTCDate() <= last - 7)) return back * 1440 + b.minutes - VOTE_END;
+  }
+}
+
 export function decide(data, now = new Date()) {
   const age = data?.updatedAt ? Math.floor((now.getTime() - Date.parse(data.updatedAt)) / 60000) : Infinity;
   let recent = 0;
@@ -86,10 +103,14 @@ export function decide(data, now = new Date()) {
   const has = (id) => (data?.provinces ?? []).some((p) => p.id === id);
   const missingRegion = has('nat') && !has('vl');
   if (missingRegion) need = 0;
+  // Fin d'un vote du Goal du mois sans relevé depuis (le 31/12/2026 : aucun match, le robot dormait jusqu'au lendemain).
+  const voteEnd = Math.floor(now.getTime() / 60000) - minutesSinceVoteEnd(now);
+  const voteEnded = !!data?.updatedAt && Date.parse(data.updatedAt) / 60000 < voteEnd;
+  if (voteEnded) need = 0;
   const completeAge = data?.completeAt ? Math.floor((now.getTime() - Date.parse(data.completeAt)) / 60000) : Infinity;
   // Compositions attendues : relevé court, le relevé complet (plus de 30 min) peut attendre la fin de soirée.
   const mode = need < 840 && completeAge < (lineups > 0 ? 30 : 20) * 60 ? 'scores' : 'complet';
-  return { go: age >= need, age, need, recent, old, lineups, mode, catchup, missingRegion, held };
+  return { go: age >= need, age, need, recent, old, lineups, mode, catchup, missingRegion, held, voteEnded };
 }
 
 /** Matchs terminés (1 à 36 h après le coup d'envoi) sans score, par province lffs.eu : { bbw: Set(ids) }. */
@@ -122,6 +143,7 @@ if (import.meta.url === `file://${process.argv[1]?.replace(/\\/g, '/').replace(/
     }
     const r = decide(data);
     console.log(`Données de il y a ${r.age} min · matchs en attente de score : ${r.recent} récents, ${r.old} plus anciens · compositions attendues : ${r.lineups}${r.catchup ? ' · rattrapage des fiches nationales (buts, cartons)' : ''} · seuil ${r.need} min → ${r.go ? `relevé ${r.mode}` : 'rien à faire'}`);
+    if (r.voteEnded) console.log('Goal du mois : un vote vient de se terminer');
     if (r.held) console.log(`Notifications gardées cette nuit : ${r.held} match(s)`);
     console.log(`go=${r.go}`);
     console.log(`mode=${r.mode}`);

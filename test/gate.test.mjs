@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { decide, minutesSinceKickoff } from '../src/gate.mjs';
+import { decide, minutesSinceKickoff, minutesSinceVoteEnd } from '../src/gate.mjs';
 
 // 16 décembre 2026, 22 h 30 à Bruxelles (heure d'hiver = UTC+1).
 const NOW = new Date('2026-12-16T21:30:00Z');
@@ -129,4 +129,30 @@ test('compositions D1 / D2 : relevé court avant le match tant qu’elles manque
   assert.equal(decide(make('Division 1 Dames', soon), NOW).go, false);
   assert.equal(decide(make('U21 Division 1', soon), NOW).go, false);
   assert.equal(decide(make('Division 1', g('2026-12-17', '20:00')), NOW).go, false);
+});
+
+test('fin d’un vote du Goal du mois (20 h) : un seul relevé tout de suite, même sans match', () => {
+  const at = (iso, updated) => decide({ updatedAt: updated, completeAt: '2026-12-31T12:03:00Z', provinces: [{ series: [{ games: [] }] }] }, new Date(iso));
+  // 31 décembre 2026, aucun match, dernier relevé à 13 h 03 : rien avant 20 h, relevé à 20 h 03.
+  assert.equal(at('2026-12-31T18:48:00Z', '2026-12-31T12:03:00Z').go, false);
+  const r = at('2026-12-31T19:03:00Z', '2026-12-31T12:03:00Z');
+  assert.deepEqual([r.go, r.voteEnded, r.mode], [true, true, 'scores']);
+  // Relevé juste avant 20 h : il faut quand même repasser après.
+  assert.equal(at('2026-12-31T19:03:10Z', '2026-12-31T18:59:50Z').go, true);
+  // Déjà passé après 20 h : plus rien, ni le soir ni la nuit.
+  assert.equal(at('2026-12-31T19:18:00Z', '2026-12-31T19:03:40Z').go, false);
+  assert.equal(at('2027-01-01T03:03:00Z', '2026-12-31T19:03:40Z').go, false);
+});
+
+test('calendrier des votes : le même que goal_round_ends dans la base de l’app', () => {
+  // Fins de janvier 2027 lues dans la base : les 3, 10, 17, 24 et 31 à 20 h (19 h UTC).
+  for (const day of ['03', '10', '17', '24', '31']) {
+    assert.equal(minutesSinceVoteEnd(new Date(`2027-01-${day}T19:00:00Z`)), 0);
+    assert.ok(minutesSinceVoteEnd(new Date(`2027-01-${day}T18:59:00Z`)) > 1440);
+  }
+  // Décembre 2026 : le dimanche 27 est à moins de 7 jours de la fin du mois, ce n'est pas une fin de vote.
+  assert.equal(minutesSinceVoteEnd(new Date('2026-12-27T19:00:00Z')), 7 * 1440);
+  assert.equal(minutesSinceVoteEnd(new Date('2026-12-31T19:05:00Z')), 5);
+  // Heure d'été : 20 h à Bruxelles = 18 h UTC.
+  assert.equal(minutesSinceVoteEnd(new Date('2027-04-30T18:00:00Z')), 0);
 });
