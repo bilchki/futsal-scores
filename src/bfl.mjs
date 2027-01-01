@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { learn, nameIn, namesakes, registry, shortName, unclear } from './noms.mjs';
 import { usePreviousCalendar, useSiteCalendar } from './sitecal.mjs';
 import { minutesSinceKickoff } from './gate.mjs';
 import { SETTINGS_SEASON } from './season.mjs';
@@ -330,6 +331,10 @@ export const MAX_REFILLS = 250;
 /** Fiches relues une seule fois pour la marque « gardien » : peu par passage, 3 s entre deux (rattrapage lent). */
 export const MAX_KEEPER_READS = 40;
 export const KEEPER_PAUSE_MS = 3000;
+/** Fiches relues une seule fois pour distinguer deux frères de la même équipe (src/noms.mjs) : même lenteur. */
+export const MAX_NAME_READS = 40;
+/** Soir de match : beaucoup moins, les scores passent d'abord. */
+export const MAX_NAME_READS_LIVE = 15;
 /** Rattrapage de la Flandre (beaucoup de matchs de jeunes) : plus de fiches par passage, toujours 1 par seconde. */
 export const MAX_DETAILS_CATCHUP_VL = 150;
 /** Feuille qui ne colle pas au score : relue une fois par jour pendant ce nombre de jours (la RBFA corrige souvent après coup). */
@@ -529,16 +534,13 @@ export function matricule(team) {
   return m ? m[1].replace(/^[A-Z]/i, '') : null;
 }
 
-/** « Rafael », « Sanna Morais De Assis » → « R. Sanna Morais De Assis ». */
-export function shortName(first, last) {
-  const l = String(last ?? '').replace(/\s+/g, ' ').trim();
-  const f = String(first ?? '').trim();
-  if (!l) return f || null;
-  return f ? `${f[0].toUpperCase()}. ${l}` : l;
-}
+export { shortName };
+
+/** Nom affiché sans connaître l'équipe : « J. Nom ». */
+const plainName = (side, first, last) => shortName(first, last);
 
 /** Buts d'une fiche de match : [[minute, côté 0 domicile | 1 extérieur, buteur, 1 si contre son camp]], par minute. */
-export function goalsOf(detail) {
+export function goalsOf(detail, named = plainName) {
   const out = [];
   for (const e of detail?.events ?? []) {
     for (const [side, list] of [[0, e.home], [1, e.away]]) {
@@ -546,7 +548,7 @@ export function goalsOf(detail) {
         const k = String(x.kind ?? '').toLowerCase();
         const own = k.includes('own');
         if (!own && !k.includes('goal') && k !== 'penalty') continue;
-        const name = shortName(x.firstName, x.lastName);
+        const name = named(side, x.firstName, x.lastName);
         if (!name) continue;
         out.push(own ? [e.minute ?? null, side, name, 1] : [e.minute ?? null, side, name]);
       }
@@ -561,7 +563,7 @@ const CARD_KIND = { yellow: 'Y', yellowred: 'YR', red: 'R' };
  * Cartons des JOUEURS d'une fiche : [[minute, côté, joueur, 'Y' jaune | 'YR' deuxième jaune | 'R' rouge]], par minute.
  * Un carton dont le nom n'est pas dans la composition de l'équipe (entraîneur, délégué) est ignoré.
  */
-export function cardsOf(detail) {
+export function cardsOf(detail, named = plainName) {
   const players = [new Set(), new Set()];
   const key = (p) => `${String(p?.firstName ?? '').trim().toLowerCase()}|${String(p?.lastName ?? '').replace(/\s+/g, ' ').trim().toLowerCase()}`;
   for (const row of [...(detail?.lineup ?? []), ...(detail?.substitutes ?? [])]) {
@@ -574,7 +576,7 @@ export function cardsOf(detail) {
       for (const x of list ?? []) {
         const kind = CARD_KIND[String(x.kind ?? '').toLowerCase()];
         if (!kind || !players[side].has(key(x))) continue;
-        const name = shortName(x.firstName, x.lastName);
+        const name = named(side, x.firstName, x.lastName);
         if (name) out.push([e.minute ?? null, side, name, kind]);
       }
     }
@@ -592,13 +594,13 @@ const isKeeper = (p) => /\bGK\b/i.test(String(p?.badges ?? ''));
  * Le 4e élément n'existe que depuis décembre 2026 : une entrée à 3 éléments vient d'une lecture plus ancienne
  * (gardien inconnu) ; null = feuille relue sans retrouver ce joueur (gardien inconnu, on ne relit plus).
  */
-export function lineupOf(detail) {
+export function lineupOf(detail, named = plainName) {
   const out = [];
   const seen = new Set();
   for (const row of [...(detail?.lineup ?? []), ...(detail?.substitutes ?? [])]) {
     for (const [side, p] of [[0, row?.home], [1, row?.away]]) {
       if (!p?.lastName) continue;
-      const name = shortName(p.firstName, p.lastName);
+      const name = named(side, p.firstName, p.lastName);
       if (!name || seen.has(`${side}|${name}`)) continue;
       seen.add(`${side}|${name}`);
       const n = Number.parseInt(p.shirtNumber, 10);
@@ -606,6 +608,21 @@ export function lineupOf(detail) {
     }
   }
   return out;
+}
+
+/** Séries sans aucun nom de joueur (U17, U15) : rien à distinguer. */
+const noNames = (code) => /1[57][A-Z]?$/.test(String(code));
+
+/** Mêmes buts (ou cartons), aux noms près : même nombre, mêmes minutes, mêmes équipes, mêmes sortes. */
+const sameEvents = (a, b) => {
+  const k = (l) => (l ?? []).map((e) => [e[0], e[1], e[3] ?? ''].join('|')).sort().join(' ');
+  return k(a) === k(b);
+};
+
+/** Buts, cartons et composition d'une fiche ; `named` les réécrit avec les noms choisis pour chaque équipe. */
+export function sheetOf(detail) {
+  const named = (f) => ({ goals: goalsOf(detail, f), cards: cardsOf(detail, f), lineup: lineupOf(detail, f) });
+  return { ...named(), named, namesakes: namesakes(detail) };
 }
 
 /** Composition publiée avant qu'on lise la marque « gardien » : à relire une seule fois. */
@@ -812,7 +829,7 @@ export function keepPreviousRanking(s, prev) {
 
 const byDate = (a, b) => `${a.date} ${a.time ?? ''}`.localeCompare(`${b.date} ${b.time ?? ''}`);
 
-export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, maxDetails = MAX_DETAILS, venues = false, venueLookups = 0, venueCatchup = 0, knownVenues = null, keeperReads = MAX_KEEPER_READS, keeperPause = KEEPER_PAUSE_MS } = {}) {
+export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, maxDetails = MAX_DETAILS, venues = false, venueLookups = 0, venueCatchup = 0, knownVenues = null, keeperReads = MAX_KEEPER_READS, keeperPause = KEEPER_PAUSE_MS, nameReads = MAX_NAME_READS } = {}) {
   const prevGames = new Map();
   for (const s of prevNat?.series ?? []) for (const g of s.games ?? []) prevGames.set(g.id, g);
   const report = { scores: 0, kept: 0, unmatched: 0, pendingRead: 0, lineupsAsked: 0, goalsRead: 0, goalsKept: 0, cardsRead: 0, scorers: [], cards: [] };
@@ -820,6 +837,15 @@ export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, m
   const rechecks = [];
   const refills = [];
   const keepers = [];
+  const names = [];
+  // Deux frères dans la même équipe : chaque fiche lue complète le registre, puis ses noms sont écrits avec lui.
+  const reg = registry(prevNat?.twins);
+  const readSheet = async (g, id, code) => {
+    const res = await fetchGoals(id);
+    if (!res?.named || noNames(code)) return res;
+    for (const [side, last, firsts] of res.namesakes) learn(reg, side === 1 ? g.away : g.home, last, firsts);
+    return { ...res, ...res.named((side, first, last) => nameIn(reg, side === 1 ? g.away : g.home, first, last)) };
+  };
   const codeOf = Object.fromEntries([...(nat.keys ?? new Map()).values()].map((k) => [k.code, true]));
 
   for (const s of nat.series) {
@@ -881,7 +907,7 @@ export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, m
       report.pendingRead++;
       let d = null;
       try {
-        d = await fetchGoals(m.id);
+        d = await readSheet(g, m.id, code);
       } catch (e) {
         console.log(`fiche ${m.id} (match sans score) : ${e.message}`);
         continue;
@@ -928,21 +954,23 @@ export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, m
         if (wantCards && Array.isArray(p.cards)) g.cards = p.cards;
         if (wantCards && Array.isArray(p.lineup)) g.lineup = p.lineup;
         if (p.gk) g.gk = p.gk;
+        if (p.nm != null) g.nm = p.nm;
+        if (g.goals.length && !noNames(code)) names.push({ g, id: rid.get(g.id) ?? g.rid, code, cards: wantCards });
         report.goalsKept++;
         // Gardien : feuille qui ne colle pas au score, relue une fois par jour pendant RECHECK_DAYS jours, puis une fois par semaine.
         const today = String(now ?? '').slice(0, 10);
         if (!sheetMatches(g.goals, g.hs, g.as) && recheckDue(g.date, g.gk, today, code) && (rid.has(g.id) || g.rid)) {
           // (la relecture reprend aussi les cartons)
-          rechecks.push({ g, id: rid.get(g.id) ?? g.rid, cards: wantCards, recheck: true });
+          rechecks.push({ g, id: rid.get(g.id) ?? g.rid, code, cards: wantCards, recheck: true });
         } else if (wantCards && (!g.cards || !g.lineup) && (rid.has(g.id) || g.rid)) {
           // Fiche déjà lue avant qu'on garde les cartons / la composition : relue une fois pour eux.
-          refills.push({ g, id: rid.get(g.id) ?? g.rid, cards: true, cardsOnly: true });
+          refills.push({ g, id: rid.get(g.id) ?? g.rid, code, cards: true, cardsOnly: true });
         } else if (wantCards && keeperUnread(g) && (rid.has(g.id) || g.rid)) {
           // Composition lue avant la marque « gardien » : relue une seule fois, pour cette marque seulement.
           keepers.push({ g, id: rid.get(g.id) ?? g.rid });
         }
       } else if (rid.has(g.id) || g.rid) {
-        queue.push({ g, id: rid.get(g.id) ?? g.rid, cards: wantCards });
+        queue.push({ g, id: rid.get(g.id) ?? g.rid, code, cards: wantCards });
       }
     }
     // Avant le match (D1 et D2 seniors) : composition de la feuille, dès que la RBFA la montre. Relue à chaque
@@ -956,7 +984,7 @@ export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, m
         if (since == null || since < -LINEUP_BEFORE || since >= 60 || !g.rid || report.lineupsAsked >= MAX_LINEUPS) continue;
         report.lineupsAsked++;
         try {
-          const d = await fetchGoals(g.rid);
+          const d = await readSheet(g, g.rid, code);
           const lineup = Array.isArray(d) ? [] : (d?.lineup ?? []);
           if (lineup.length) g.lineup = lineup;
           console.log(`composition ${code} ${g.date} ${g.time} n° ${g.rid} (${since} min) : ${lineup.filter((e) => e[0] === 0).length} joueur(s) à domicile, ${lineup.filter((e) => e[0] === 1).length} à l'extérieur`);
@@ -979,10 +1007,10 @@ export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, m
   work.push(...refills.slice(0, MAX_REFILLS));
   report.rechecked = 0;
   report.fixed = 0;
-  for (const { g, id, cards: wantCards, cardsOnly, recheck } of work) {
+  for (const { g, id, code, cards: wantCards, cardsOnly, recheck } of work) {
     try {
       // fetchGoals renvoie { goals, cards } (ou seulement la liste des buts : aucun carton).
-      const res = await fetchGoals(id);
+      const res = await readSheet(g, id, code);
       const goals = Array.isArray(res) ? res : (res?.goals ?? []);
       const cards = Array.isArray(res) ? [] : (res?.cards ?? []);
       const lineup = Array.isArray(res) ? [] : (res?.lineup ?? []);
@@ -1006,6 +1034,7 @@ export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, m
           if (sheetMatches(goals, g.hs, g.as)) report.fixed++;
           g.goals = goals;
           if (wantCards) g.cards = cards;
+          if (!noNames(code)) g.nm = reg.v;
         }
         if (wantCards && lineup.length) g.lineup = lineup;
         continue;
@@ -1025,12 +1054,41 @@ export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, m
         g.goals = goals;
         if (wantCards) g.cards = cards;
         if (wantCards) g.lineup = lineup;
+        if (!noNames(code)) g.nm = reg.v;
       }
       report.goalsRead++;
     } catch (e) {
       report.error = e.message;
       break;
     }
+  }
+  // Deux frères dans la même équipe : chaque feuille publiée avant ce contrôle est relue une fois (g.nm = version du
+  // registre à sa lecture), puis seulement si un de ses noms est devenu ambigu. Seniors d'abord, lentement, et
+  // seulement si le site a répondu à tout le reste. Une feuille qui a changé entre-temps garde ses buts et ses cartons.
+  async function rereadNames() {
+    report.namesRead = 0;
+    const due = () => names.filter((x) => x.id && (x.g.nm == null || (x.g.nm < reg.v && unclear(reg, x.g))))
+      .sort((a, b) => Number(b.g.nm != null) - Number(a.g.nm != null) || Number(b.cards) - Number(a.cards) || String(b.g.date).localeCompare(String(a.g.date)));
+    while (!report.error && !report.keeperError && report.namesRead < nameReads) {
+      const x = due()[0];
+      if (!x) break;
+      const { g } = x;
+      try {
+        if (keeperPause) await new Promise((r) => setTimeout(r, keeperPause));
+        const res = await readSheet(g, x.id, x.code);
+        report.namesRead++;
+        g.nm = reg.v;
+        if (!res?.named) continue;
+        if (sameEvents(res.goals, g.goals)) g.goals = res.goals;
+        if (x.cards && sameEvents(res.cards, g.cards)) g.cards = res.cards;
+        if (x.cards && res.lineup.length >= (g.lineup?.length ?? 0)) g.lineup = res.lineup;
+      } catch (e) {
+        report.keeperError = e.message;
+      }
+    }
+    report.namesWaiting = due().length;
+    report.twins = Object.values(reg.t).reduce((n, t) => n + Object.keys(t).length, 0);
+    if (reg.v) nat.twins = reg;
   }
   // Marque « gardien » des feuilles déjà publiées : à part, lentement, et seulement si tout le reste a répondu.
   // On ne touche qu'au 4e élément des compositions : buts, cartons, joueurs et numéros restent ceux déjà publiés.
@@ -1052,6 +1110,7 @@ export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, m
       }
     }
   }
+  await rereadNames();
   report.waiting = Math.max(0, queue.length - maxDetails);
 
   // Salles des matchs à venir : lues sur la fiche officielle de chaque match (ordre : voir venueLookupsDue).
@@ -1241,6 +1300,8 @@ export function seasonWindows(season, now) {
 
 /** Lit le site et complète nat. Ne lève jamais d'erreur : tout problème est écrit dans le journal. */
 export async function addLive(nat, prevNat, season, now, { recentOnly = false, fetchImpl = fetch, ids = BFL_SERIES.ids, cups = ids === BFL_SERIES.ids ? BFL_SERIES.cups : {}, label = 'direct RBFA', venues = false, maxCatchup = MAX_DETAILS_CATCHUP, venueLookups = 0, venueCatchup = 0, knownVenues = null } = {}) {
+  // Registre des homonymes : gardé même si le site ne répond pas.
+  if (prevNat?.twins) nat.twins = prevNat.twins;
   if (season !== BFL_SERIES.season) {
     // Les numéros des séries changent chaque saison : avec ceux de la saison d'avant, le site renverrait ses anciens matchs.
     // Rien n'est lu (ni scores en direct, ni buts, ni cartons, ni coupe) tant qu'ils ne sont pas relevés ; le gardien le signale.
@@ -1308,7 +1369,7 @@ export async function addLive(nat, prevNat, season, now, { recentOnly = false, f
   const fetchGoals = async (matchId) => {
     await pause(1000);
     const detail = await query(BFL_QUERIES.match, { matchId: String(matchId), language: 'fr' }, fetchImpl);
-    return { goals: goalsOf(detail), cards: cardsOf(detail), lineup: lineupOf(detail), location: detail?.location ?? null, state: detail?.state ?? null, outcome: detail?.outcome ?? null, showScore: detail?.showScore };
+    return { ...sheetOf(detail), location: detail?.location ?? null, state: detail?.state ?? null, outcome: detail?.outcome ?? null, showScore: detail?.showScore };
   };
   // Calendrier du site à la place de celui des fichiers ; site sans réponse : matchs déjà publiés ; sinon fichiers.
   const cal = { site: [], previous: [], files: [] };
@@ -1333,7 +1394,7 @@ export async function addLive(nat, prevNat, season, now, { recentOnly = false, f
   nat.series = nat.series.filter((x) => !(x.kind === 'coupe' && cupCodes.has(seriesCode(nat, x)) && !x.games.length));
   console.log(`${label} : calendrier du site pour ${cal.site.length} série(s)${cal.previous.length ? `, déjà publié pour ${cal.previous.join(', ')}` : ''}${cal.files.length ? `, fichiers pour ${cal.files.join(', ')}` : ''}`);
   try {
-    const r = await applyLive(nat, live, prevNat, { fetchGoals, now, season, maxDetails: catchup ? maxCatchup : MAX_DETAILS, venues, venueLookups, venueCatchup, knownVenues });
+    const r = await applyLive(nat, live, prevNat, { fetchGoals, now, season, maxDetails: catchup ? maxCatchup : MAX_DETAILS, venues, venueLookups, venueCatchup, knownVenues, nameReads: recentOnly ? MAX_NAME_READS_LIVE : MAX_NAME_READS });
     // Classements du site (à jour) à la place de ceux des fichiers.
     const done = [];
     for (const s of nat.series) {
@@ -1365,7 +1426,8 @@ export async function addLive(nat, prevNat, season, now, { recentOnly = false, f
         `${r.venuesAsked ? ` ; salles : ${r.venuesFound} lue(s) sur ${r.venuesAsked} fiche(s) de matchs à venir${r.venuesWaiting ? `, ${r.venuesWaiting} en attente` : ''}${r.venuesOther?.length ? ` ; liste tenue à la main à relire : ${r.venuesOther.join(' | ')}` : ''}` : ''}` +
         `${r.error ? ` (arrêt : ${r.error})` : ''} ; buteurs : ${r.scorers.join(', ') || 'aucune série complète'}` +
         ` ; cartons : ${r.cards.join(', ') || 'aucune série complète'} (${r.cardsRead} fiche(s) relue(s) pour eux)` +
-        `${r.keepersRead || r.keepersWaiting ? ` ; gardiens de but : ${r.keepersRead} feuille(s) relue(s), ${r.keepersWaiting} en attente${r.keeperError ? ` (arrêt : ${r.keeperError})` : ''}` : ''}`,
+        `${r.keepersRead || r.keepersWaiting ? ` ; gardiens de but : ${r.keepersRead} feuille(s) relue(s), ${r.keepersWaiting} en attente${r.keeperError ? ` (arrêt : ${r.keeperError})` : ''}` : ''}` +
+        `${r.namesRead || r.namesWaiting || r.twins ? ` ; homonymes dans une équipe : ${r.twins} ; ${r.namesRead} feuille(s) relue(s) pour eux, ${r.namesWaiting} en attente` : ''}`,
     );
     return r;
   } catch (e) {

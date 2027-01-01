@@ -85,7 +85,8 @@ test('gardien : feuille anormale relue une fois par jour, corrigée si la RBFA l
   assert.equal(game.goals.length, 12);
   assert.equal(game.gk, '2026-12-19');
   // Déjà relue aujourd'hui, ou feuille de plus de 14 jours relue il y a moins d'une semaine : pas relue.
-  for (const [o, now] of [[{ gk: '2026-12-19' }, NOW], [{ gk: '2027-01-08' }, '2027-01-10T14:00:00.000Z']]) {
+  // (nm : feuille déjà relue une fois pour les homonymes, voir noms.test.mjs)
+  for (const [o, now] of [[{ gk: '2026-12-19', nm: 0 }, NOW], [{ gk: '2027-01-08', nm: 0 }, '2027-01-10T14:00:00.000Z']]) {
     const m = buildNational([row], [], NOW);
     const ask = [];
     await applyLive(m, {}, prevOf(buildNational([row], [], NOW), o), { now, fetchGoals: async (id) => { ask.push(id); return { goals: [], cards: [] }; } });
