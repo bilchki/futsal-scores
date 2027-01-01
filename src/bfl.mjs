@@ -332,9 +332,7 @@ export const MAX_REFILLS = 250;
 export const MAX_KEEPER_READS = 40;
 export const KEEPER_PAUSE_MS = 3000;
 /** Fiches relues une seule fois pour distinguer deux frères de la même équipe (src/noms.mjs) : même lenteur. */
-export const MAX_NAME_READS = 40;
-/** Cette relecture se fait seulement aux passages « scores » (des matchs sont en cours), et peu à la fois : les scores passent d'abord. */
-export const nameReadsFor = (scoresPass) => (scoresPass ? 15 : 0);
+export const MAX_NAME_READS = 60;
 /** Rattrapage de la Flandre (beaucoup de matchs de jeunes) : plus de fiches par passage, toujours 1 par seconde. */
 export const MAX_DETAILS_CATCHUP_VL = 150;
 /** Feuille qui ne colle pas au score : relue une fois par jour pendant ce nombre de jours (la RBFA corrige souvent après coup). */
@@ -839,12 +837,15 @@ export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, m
   const keepers = [];
   const names = [];
   // Deux frères dans la même équipe : chaque fiche lue complète le registre, puis ses noms sont écrits avec lui.
+  // Seulement quand aucun match n'attend son score (calm) : tout est publié d'un coup à la fin, la relecture retarderait les scores.
   const reg = registry(prevNat?.twins);
+  // Équipe à deux numéros (src/link.mjs) : toujours le numéro publié.
+  const teamId = (g, side) => { const id = side === 1 ? g.away : g.home; return prevNat?.aliases?.[id] ?? id; };
   const readSheet = async (g, id, code) => {
     const res = await fetchGoals(id);
     if (!res?.named || noNames(code)) return res;
-    for (const [side, last, firsts] of res.namesakes) learn(reg, side === 1 ? g.away : g.home, last, firsts);
-    return { ...res, ...res.named((side, first, last) => nameIn(reg, side === 1 ? g.away : g.home, first, last)) };
+    for (const [side, last, firsts] of res.namesakes) learn(reg, teamId(g, side), last, firsts);
+    return { ...res, ...res.named((side, first, last) => nameIn(reg, teamId(g, side), first, last)) };
   };
   const codeOf = Object.fromEntries([...(nat.keys ?? new Map()).values()].map((k) => [k.code, true]));
 
@@ -1067,7 +1068,7 @@ export async function applyLive(nat, live, prevNat, { fetchGoals, now, season, m
   // seulement si le site a répondu à tout le reste. Une feuille qui a changé entre-temps garde ses buts et ses cartons.
   async function rereadNames() {
     report.namesRead = 0;
-    const due = () => names.filter((x) => x.id && (x.g.nm == null || (x.g.nm < reg.v && unclear(reg, x.g))))
+    const due = () => names.filter((x) => x.id && (x.g.nm == null || (x.g.nm < reg.v && unclear(reg, x.g, teamId))))
       .sort((a, b) => Number(b.g.nm != null) - Number(a.g.nm != null) || Number(b.cards) - Number(a.cards) || String(b.g.date).localeCompare(String(a.g.date)));
     while (!report.error && !report.keeperError && report.namesRead < nameReads) {
       const x = due()[0];
@@ -1299,7 +1300,7 @@ export function seasonWindows(season, now) {
 }
 
 /** Lit le site et complète nat. Ne lève jamais d'erreur : tout problème est écrit dans le journal. */
-export async function addLive(nat, prevNat, season, now, { recentOnly = false, fetchImpl = fetch, ids = BFL_SERIES.ids, cups = ids === BFL_SERIES.ids ? BFL_SERIES.cups : {}, label = 'direct RBFA', venues = false, maxCatchup = MAX_DETAILS_CATCHUP, venueLookups = 0, venueCatchup = 0, knownVenues = null } = {}) {
+export async function addLive(nat, prevNat, season, now, { recentOnly = false, fetchImpl = fetch, ids = BFL_SERIES.ids, cups = ids === BFL_SERIES.ids ? BFL_SERIES.cups : {}, label = 'direct RBFA', venues = false, maxCatchup = MAX_DETAILS_CATCHUP, venueLookups = 0, venueCatchup = 0, knownVenues = null, calm = false } = {}) {
   // Registre des homonymes : gardé même si le site ne répond pas.
   if (prevNat?.twins) nat.twins = prevNat.twins;
   if (season !== BFL_SERIES.season) {
@@ -1394,7 +1395,7 @@ export async function addLive(nat, prevNat, season, now, { recentOnly = false, f
   nat.series = nat.series.filter((x) => !(x.kind === 'coupe' && cupCodes.has(seriesCode(nat, x)) && !x.games.length));
   console.log(`${label} : calendrier du site pour ${cal.site.length} série(s)${cal.previous.length ? `, déjà publié pour ${cal.previous.join(', ')}` : ''}${cal.files.length ? `, fichiers pour ${cal.files.join(', ')}` : ''}`);
   try {
-    const r = await applyLive(nat, live, prevNat, { fetchGoals, now, season, maxDetails: catchup ? maxCatchup : MAX_DETAILS, venues, venueLookups, venueCatchup, knownVenues, nameReads: nameReadsFor(recentOnly) });
+    const r = await applyLive(nat, live, prevNat, { fetchGoals, now, season, maxDetails: catchup ? maxCatchup : MAX_DETAILS, venues, venueLookups, venueCatchup, knownVenues, nameReads: calm ? MAX_NAME_READS : 0 });
     // Classements du site (à jour) à la place de ceux des fichiers.
     const done = [];
     for (const s of nat.series) {

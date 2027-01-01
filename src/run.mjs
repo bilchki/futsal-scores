@@ -18,7 +18,7 @@ import { fetchFlanders, fetchNational } from './rbfa.mjs';
 import { addScorers } from './buteurs.mjs';
 import { addLive, BFL_SERIES, dropFutureScores, knownHalls, MAX_DETAILS_CATCHUP_VL, MAX_VENUE_CATCHUP, MAX_VENUE_LOOKUPS, mergeKnownHalls, mergeSameAddress, spreadHomeVenues, spreadUsualHalls } from './bfl.mjs';
 import { applyLogos, readLogos } from './logos.mjs';
-import { pendingByProvince } from './gate.mjs';
+import { isCalm, pendingByProvince } from './gate.mjs';
 import { hidePlayers, parseHidden } from './hide.mjs';
 import { linkTeams } from './link.mjs';
 import { keepMatchIds } from './moved.mjs';
@@ -66,6 +66,8 @@ if (process.env.REBUILD_ONLY === '1') {
 const firstRun = previous?.version !== FORMAT_VERSION;
 // MODE=scores (décidé par src/gate.mjs) : seulement les provinces avec un match terminé sans score.
 const scoresOnly = process.env.MODE === 'scores' && !firstRun && !!previous?.completeAt;
+// Relecture des anciennes feuilles (deux frères dans une équipe) : jamais quand un match attend son score.
+const calm = !scoresOnly && isCalm(previous);
 const plan = scoresOnly ? pendingByProvince(previous) : null;
 const full = !scoresOnly && (process.env.FULL === '1' || firstRun || (weekday === 'Mon' && hour < 12));
 const only = process.env.ONLY ? process.env.ONLY.split(',') : null;
@@ -185,7 +187,7 @@ async function addFlanders(d, prev) {
     // Salles : lues sur la fiche officielle des matchs à venir (pas aux passages « scores », qui doivent rester courts),
     // avec leur adresse, sans créer une deuxième fois une salle déjà connue (lffs.eu, liste de la Nationale).
     const halls = knownHalls(knownList(d, prev));
-    await addLive(vl, prevVl, provinceSeason(vl) ?? d.season, d.updatedAt, { recentOnly: scoresOnly, ids: BFL_SERIES.vl, label: 'direct Flandre', venues: true, maxCatchup: MAX_DETAILS_CATCHUP_VL, venueLookups: scoresOnly ? 0 : MAX_VENUE_LOOKUPS, venueCatchup: MAX_VENUE_CATCHUP, knownVenues: halls });
+    await addLive(vl, prevVl, provinceSeason(vl) ?? d.season, d.updatedAt, { recentOnly: scoresOnly, calm, ids: BFL_SERIES.vl, label: 'direct Flandre', venues: true, maxCatchup: MAX_DETAILS_CATCHUP_VL, venueLookups: scoresOnly ? 0 : MAX_VENUE_LOOKUPS, venueCatchup: MAX_VENUE_CATCHUP, knownVenues: halls });
     console.log(`vl: ${spreadHomeVenues(vl, prevVl)} match(s) avec la salle habituelle de l'équipe qui reçoit`);
     const same = mergeKnownHalls(vl, halls, prevVl);
     if (same) console.log(`vl: ${same} salle(s) réunie(s) avec une salle déjà connue`);
@@ -255,7 +257,7 @@ async function addNational(d, prev) {
     const halls = knownHalls(knownList(d, prev));
     // Saison de la Nationale : celle de ses propres matchs (les provinces ne changent pas toutes de saison le même jour).
     const natSeason = provinceSeason(nat) ?? d.season;
-    await addLive(nat, prevNat, natSeason, d.updatedAt, { recentOnly: scoresOnly, venues: true, venueLookups: scoresOnly ? 0 : MAX_VENUE_LOOKUPS, venueCatchup: MAX_VENUE_CATCHUP, knownVenues: halls });
+    await addLive(nat, prevNat, natSeason, d.updatedAt, { recentOnly: scoresOnly, calm, venues: true, venueLookups: scoresOnly ? 0 : MAX_VENUE_LOOKUPS, venueCatchup: MAX_VENUE_CATCHUP, knownVenues: halls });
     console.log(`nat: ${spreadUsualHalls(nat)} match(s) avec la salle habituelle de l'équipe qui reçoit`);
     // Salle lue sur une fiche mais déjà connue sous un autre code (nom écrit autrement, même adresse) : une seule salle.
     const same = mergeKnownHalls(nat, halls, prevNat);

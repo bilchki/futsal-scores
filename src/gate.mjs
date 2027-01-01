@@ -65,6 +65,15 @@ export function minutesSinceVoteEnd(now = new Date()) {
   }
 }
 
+/** Aucun match commencé (depuis moins de 36 h) n'attend son score : le moment des relectures qui peuvent attendre. */
+export function isCalm(data, now = new Date()) {
+  return !(data?.provinces ?? []).some((p) => (p.series ?? []).some((s) => (s.games ?? []).some((g) => {
+    if (!waiting(g)) return false;
+    const since = minutesSinceKickoff(g, now);
+    return since != null && since >= 0 && since < 36 * 60;
+  })));
+}
+
 export function decide(data, now = new Date()) {
   const age = data?.updatedAt ? Math.floor((now.getTime() - Date.parse(data.updatedAt)) / 60000) : Infinity;
   let recent = 0;

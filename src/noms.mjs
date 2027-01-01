@@ -94,9 +94,9 @@ export function nameIn(reg, team, first, last) {
 }
 
 /** La fiche porte encore un nom qui ne dit pas lequel des homonymes a joué. */
-export function unclear(reg, game) {
+export function unclear(reg, game, teamId = (g, side) => (side === 1 ? g.away : g.home)) {
   const bad = (side, name) => {
-    const all = reg.t[String(side === 1 ? game.away : game.home)];
+    const all = reg.t[String(teamId(game, side))];
     if (!all || typeof name !== 'string') return false;
     return Object.entries(all).some(([base, labels]) => !labels.includes(name) && (plain(name) === plain(base) || plain(baseName(name)) === plain(base)));
   };

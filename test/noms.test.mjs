@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { applyLive, nameReadsFor, sheetOf } from '../src/bfl.mjs';
+import { applyLive, sheetOf } from '../src/bfl.mjs';
+import { isCalm } from '../src/gate.mjs';
 import { HIDDEN, hidePlayers, parseHidden } from '../src/hide.mjs';
 import { baseName, learn, nameIn, namesakes, registry } from '../src/noms.mjs';
 
@@ -117,9 +118,25 @@ test('joueur masqué : « J. Exemple » cache les deux frères, « Jo. Exemple �
   assert.ok(!/Jo\. Exemple|J\. Exemple/.test(names(next.provinces[0])));
 });
 
-test('sans match en cours : aucune relecture, la feuille attend', async () => {
-  assert.deepEqual([nameReadsFor(true), nameReadsFor(false)], [15, 0]);
-  const x = await pass(before(), { nameReads: nameReadsFor(false) });
+test('calme : aucun match commencé sans score', () => {
+  const at = (date, time, status = 'prevu') => ({ provinces: [{ id: 'bbw', series: [{ games: [{ date, time, status, hs: null, as: null }] }] }] });
+  const now = new Date('2027-01-02T20:00:00Z'); // 21 h à Bruxelles
+  assert.equal(isCalm(at('2027-01-02', '20:45'), now), false, 'en cours');
+  assert.equal(isCalm(at('2027-01-01', '21:00'), now), false, 'hier, toujours sans score');
+  assert.equal(isCalm(at('2027-01-02', '22:00'), now), true, 'pas commencé');
+  assert.equal(isCalm(at('2026-12-28', '21:00'), now), true, 'trop ancien');
+  assert.equal(isCalm(null, now), true);
+});
+
+test('équipe à deux numéros : les frères sont reconnus sous les deux', async () => {
+  const prev = { ...before(), aliases: { 1: 77 }, twins: { v: 1, t: { 77: { 'J. Exemple': ['Ja. Exemple', 'Jo. Exemple'] } } } };
+  const x = await pass(prev);
+  assert.equal(x.g[1].goals[0][2], 'Jo. Exemple');
+  assert.deepEqual(Object.keys(x.n.twins.t), ['77']);
+});
+
+test('un match attend son score : aucune relecture, la feuille attend', async () => {
+  const x = await pass(before(), { nameReads: 0 });
   assert.deepEqual([x.asked, x.r.namesWaiting], [[], 2]);
   assert.deepEqual(x.g[0].goals, before().series[0].games[0].goals);
 });
