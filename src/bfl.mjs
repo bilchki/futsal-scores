@@ -333,8 +333,8 @@ export const MAX_KEEPER_READS = 40;
 export const KEEPER_PAUSE_MS = 3000;
 /** Fiches relues une seule fois pour distinguer deux frères de la même équipe (src/noms.mjs) : même lenteur. */
 export const MAX_NAME_READS = 40;
-/** Soir de match : beaucoup moins, les scores passent d'abord. */
-export const MAX_NAME_READS_LIVE = 15;
+/** Cette relecture se fait seulement aux passages « scores » (des matchs sont en cours), et peu à la fois : les scores passent d'abord. */
+export const nameReadsFor = (scoresPass) => (scoresPass ? 15 : 0);
 /** Rattrapage de la Flandre (beaucoup de matchs de jeunes) : plus de fiches par passage, toujours 1 par seconde. */
 export const MAX_DETAILS_CATCHUP_VL = 150;
 /** Feuille qui ne colle pas au score : relue une fois par jour pendant ce nombre de jours (la RBFA corrige souvent après coup). */
@@ -1394,7 +1394,7 @@ export async function addLive(nat, prevNat, season, now, { recentOnly = false, f
   nat.series = nat.series.filter((x) => !(x.kind === 'coupe' && cupCodes.has(seriesCode(nat, x)) && !x.games.length));
   console.log(`${label} : calendrier du site pour ${cal.site.length} série(s)${cal.previous.length ? `, déjà publié pour ${cal.previous.join(', ')}` : ''}${cal.files.length ? `, fichiers pour ${cal.files.join(', ')}` : ''}`);
   try {
-    const r = await applyLive(nat, live, prevNat, { fetchGoals, now, season, maxDetails: catchup ? maxCatchup : MAX_DETAILS, venues, venueLookups, venueCatchup, knownVenues, nameReads: recentOnly ? MAX_NAME_READS_LIVE : MAX_NAME_READS });
+    const r = await applyLive(nat, live, prevNat, { fetchGoals, now, season, maxDetails: catchup ? maxCatchup : MAX_DETAILS, venues, venueLookups, venueCatchup, knownVenues, nameReads: nameReadsFor(recentOnly) });
     // Classements du site (à jour) à la place de ceux des fichiers.
     const done = [];
     for (const s of nat.series) {

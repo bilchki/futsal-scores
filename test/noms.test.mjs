@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { applyLive, sheetOf } from '../src/bfl.mjs';
+import { applyLive, nameReadsFor, sheetOf } from '../src/bfl.mjs';
 import { HIDDEN, hidePlayers, parseHidden } from '../src/hide.mjs';
 import { baseName, learn, nameIn, namesakes, registry } from '../src/noms.mjs';
 
@@ -115,4 +115,11 @@ test('joueur masqué : « J. Exemple » cache les deux frères, « Jo. Exemple �
   const next = { provinces: [(await pass(one.provinces[0])).n] };
   hidePlayers(next, parseHidden('Jo. Exemple'));
   assert.ok(!/Jo\. Exemple|J\. Exemple/.test(names(next.provinces[0])));
+});
+
+test('sans match en cours : aucune relecture, la feuille attend', async () => {
+  assert.deepEqual([nameReadsFor(true), nameReadsFor(false)], [15, 0]);
+  const x = await pass(before(), { nameReads: nameReadsFor(false) });
+  assert.deepEqual([x.asked, x.r.namesWaiting], [[], 2]);
+  assert.deepEqual(x.g[0].goals, before().series[0].games[0].goals);
 });
